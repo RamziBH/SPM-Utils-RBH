@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_script_fix">
+    <sys_script_fix action="INSERT_OR_UPDATE">
+        <before>false</before>
+        <description/>
+        <name>ResourceplanUtils</name>
+        <record_for_rollback>true</record_for_rollback>
+        <script><![CDATA[var test = new EnergirResourcePlanTimeOffUtil();
+var _logs = [];
+var user_name = '';
+var grUser = new GlideRecord('sys_user');
+grUser.get('user_name', user_name);
+ 
+ 
+var userId = grUser.getUniqueValue();
+var isInternal = (grUser.getValue('u_internal_employee') == 'true')
+var days = 10;
+_logs.push(`${grUser.name} is internal : ${isInternal}`)
+var start = '2025-10-02';
+/*/
+var year = test._getFiscalYearFromDate(start);
+ 
+var end = '2026-09-30';
+var endDate = test._scheduledDateTime2GlideDate( year, 'end_date_time');
+   
+ 
+_logs.push(`${year.name} : ${endDate}`);
+var currentDay = new GlideDateTime(start);
+var startMonth = currentDay.getMonthLocalTime();
+ 
+var count = 1;
+var results = [];
+do {
+    var month = currentDay.getMonthLocalTime();
+    var dateRange = {start: currentDay.getDate(), month : month, count : 0};
+    count++;
+ 
+    dateRange.count = isInternal ? test._getInternalDayOffs(numberOfDays, month): test._getExternalDayOffs(month);
+    results.push(dateRange);
+    currentDay.addMonthsLocalTime(1);
+} while (currentDay < endDate);
+_logs.push(`Result : ${results.length}`);
+results.forEach(i => _logs.push(`  ${i.count} : ${i.start}, ${i.month}`));
+//*/
+ 
+//*/
+var timeOffs = test.getUserTimeOffs(userId, '2025-10-02', 20);
+timeOffs.forEach(i => _logs.push(`${t.start} : ${t.count}`));
+ 
+//*/
+ 
+gs.log(_logs.join('\n'), 'RBH TEST');]]></script>
+        <sys_class_name>sys_script_fix</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2025-09-19 19:40:12</sys_created_on>
+        <sys_id>2767a896c3003210b0541c65e4013147</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>ResourceplanUtils</sys_name>
+        <sys_package display_value="SPM_Utils_RBH" source="x_222370_spm_uti_0">efe66816c3003210b0541c65e401318e</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="SPM_Utils_RBH">efe66816c3003210b0541c65e401318e</sys_scope>
+        <sys_update_name>sys_script_fix_2767a896c3003210b0541c65e4013147</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2025-09-19 19:40:12</sys_updated_on>
+        <unloadable>false</unloadable>
+    </sys_script_fix>
+</record_update>

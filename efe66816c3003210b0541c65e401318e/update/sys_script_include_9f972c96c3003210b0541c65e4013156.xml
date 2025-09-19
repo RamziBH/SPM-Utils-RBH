@@ -1,0 +1,2270 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_script_include">
+    <sys_script_include action="INSERT_OR_UPDATE">
+        <access>package_private</access>
+        <active>true</active>
+        <api_name>x_222370_spm_uti_0.TimeCardReport_Extract</api_name>
+        <caller_access/>
+        <client_callable>false</client_callable>
+        <description/>
+        <mobile_callable>false</mobile_callable>
+        <name>TimeCardReport_Extract</name>
+        <sandbox_callable>false</sandbox_callable>
+        <script><![CDATA[var TimeCardReport_Extract = Class.create();
+TimeCardReport_Extract.prototype = {
+    initialize: function() { },
+ /*****************************************************************************************************************
+	Fonction: generateInternalReport
+	Paramètre: pSemaine = Date format AAAA-MM-JJ
+	Critères:
+	- Feuilles de temps approuvées
+	- Employés internes
+	- Semaine sélectionnée (une à la fois)
+ 	*****************************************************************************************************************/
+
+    generateInternalReport: function(dateFrom, dateTo, datePeriodeComptable) {
+        //Ecriture dans la table u_rapport_heures_sap_extract
+        var _logsIn = [];
+        var rapport = new GlideRecord('u_rapport_heures_sap_extract');
+        rapport.addQuery('u_interne', true);
+        rapport.deleteMultiple();
+        rapport.initialize();
+        gs.log('SG - Step 1');
+
+        var timestamp = this.getTimeStamp();
+
+        //Lecture de toutes les time_cards Demandes
+        var tc = new GlideRecord('u_gm_time_card_demand');
+        tc.addQuery('usrtbl_u_internal_employee', true);
+        tc.addQuery('tc_week_starts_on', '>=', dateFrom);
+        tc.addQuery('tc_week_starts_on', '<=', dateTo);
+        tc.addQuery('tc_user.name', 'DOES NOT CONTAIN', '(admin)');
+        tc.addNotNullQuery('dmntbl_u_otp');
+        tc.query();
+        _logsIn.push('------------Start------------generateInternalReport----------');
+        _logsIn.push('RBH-Lecture toutes les time_cards Demande' + '\n' + 'RBH Step Internal- Date from = ' + dateFrom + '\n' + 'RBH Step Internal- Date to = ' + dateTo + '\n' + '\n' + 'RBH Step Internal-time_cards Demandes COUNT = ' + tc.getRowCount());
+        while (tc.next()) {
+            rapport.u_periode = datePeriodeComptable; //Période
+            rapport.u_utilisateur = tc.usrtbl_sys_id;
+            rapport.u_otp = tc.dmntbl_u_otp;
+            if (tc.tasktbl_u_numero_element == '')
+                rapport.u_noelement = tc.cap_u_numero_element;
+            else
+                rapport.u_noelement = tc.tasktbl_u_numero_element;
+            rapport.u_centrecout = tc.usrtbl_cost_center;
+            rapport.u_interne = true;
+            rapport.u_timestamp = timestamp;
+            rapport.u_timecard = tc.tc_sys_id;
+            rapport.u_state = tc.ft_state;
+            rapport.u_estcap = "";
+            //rapport.u_rate_type = tc.tc_rate_type.getDisplayValue();
+
+            var dateJour = new GlideDateTime(tc.tc_week_starts_on);
+            //gs.print('SG: Date du jour: ' + dateJour);
+            var capitalisable = tc.dmntbl_u_imputation;
+            if (capitalisable == "Immobilisation" || capitalisable == "Capitalisable")
+                rapport.u_estcap = "X";
+
+            //Lundi
+            if (tc.tc_monday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_monday;
+                //gs.print('SG: Date du lundi: ' + rapport.u_semaine);
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mardi
+            if (tc.tc_tuesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_tuesday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mercredi
+            if (tc.tc_wednesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_wednesday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Jeudi
+            if (tc.tc_thursday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_thursday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Vendredi
+            if (tc.tc_friday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_friday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Samedi
+            if (tc.tc_saturday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_saturday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Dimanche
+            if (tc.tc_sunday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_sunday;
+                rapport.insert();
+            }
+
+        }
+
+        //Lecture de toutes les time_cards Changements
+        var tc = new GlideRecord('u_gm_time_card_change');
+        tc.addQuery('usrtbl_u_internal_employee', true);
+        tc.addQuery('tc_week_starts_on', '>=', dateFrom);
+        tc.addQuery('tc_week_starts_on', '<=', dateTo);
+        tc.addQuery('tc_user.name', 'DOES NOT CONTAIN', '(admin)');
+        tc.addNotNullQuery('dmntbl_u_otp');
+        tc.query();
+        _logsIn.push('RBH Step Internal-Lecture de toutes les time_cards Changements COUNT = ' + tc.getRowCount());
+        while (tc.next()) {
+            rapport.u_periode = datePeriodeComptable; //Période
+            rapport.u_utilisateur = tc.usrtbl_sys_id;
+            rapport.u_otp = tc.dmntbl_u_otp;
+            if (tc.tasktbl_u_numero_element == '')
+                rapport.u_noelement = tc.cap_u_numero_element;
+            else
+                rapport.u_noelement = tc.tasktbl_u_numero_element;
+            rapport.u_centrecout = tc.usrtbl_cost_center;
+            rapport.u_interne = true;
+            rapport.u_timestamp = timestamp;
+            rapport.u_timecard = tc.tc_sys_id;
+            rapport.u_state = tc.ft_state;
+            rapport.u_estcap = "";
+            //rapport.u_rate_type = tc.tc_rate_type.getDisplayValue();
+
+            var dateJour = new GlideDateTime(tc.tc_week_starts_on);
+            var capitalisable = tc.dmntbl_u_imputation;
+            if (capitalisable == "Immobilisation" || capitalisable == "Capitalisable")
+                rapport.u_estcap = "X";
+
+            //Lundi
+            if (tc.tc_monday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_monday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mardi
+            if (tc.tc_tuesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_tuesday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mercredi
+            if (tc.tc_wednesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_wednesday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Jeudi
+            if (tc.tc_thursday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_thursday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Vendredi
+            if (tc.tc_friday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_friday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Samedi
+            if (tc.tc_saturday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_saturday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Dimanche
+            if (tc.tc_sunday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_sunday;
+                rapport.insert();
+            }
+
+        }
+
+        //Lecture de toutes les time_cards Projets
+        var tc = new GlideRecord('u_gm_time_card_project');
+        tc.addQuery('usrtbl_u_internal_employee', true);
+        tc.addQuery('tc_week_starts_on', '>=', dateFrom);
+        tc.addQuery('tc_week_starts_on', '<=', dateTo);
+        tc.addQuery('tc_user.name', 'DOES NOT CONTAIN', '(admin)');
+        tc.addNotNullQuery('prjtbl_u_otp');
+        tc.query();
+        _logsIn.push('RBH Step Internal-Lecture de toutes les time_cards Projets COUNT = ' + tc.getRowCount());
+        while (tc.next()) {
+            rapport.u_periode = datePeriodeComptable; //Période
+            rapport.u_utilisateur = tc.usrtbl_sys_id;
+            rapport.u_otp = tc.prjtbl_u_otp;
+            if (tc.tasktbl_u_numero_element == '')
+                rapport.u_noelement = tc.task_cap_u_numero_element;
+            else
+                rapport.u_noelement = tc.tasktbl_u_numero_element;
+            rapport.u_centrecout = tc.usrtbl_cost_center;
+            rapport.u_interne = true;
+            rapport.u_timestamp = timestamp;
+            rapport.u_timecard = tc.tc_sys_id;
+            rapport.u_state = tc.ft_state;
+            rapport.u_estcap = "";
+            //rapport.u_rate_type = tc.tc_rate_type.getDisplayValue();
+
+            var dateJour = new GlideDateTime(tc.tc_week_starts_on);
+            var capitalisable = tc.prjtbl_u_imputation;
+            if (capitalisable == "Immobilisation" || capitalisable == "Capitalisable")
+                rapport.u_estcap = "X";
+
+            //Lundi
+            if (tc.tc_monday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_monday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mardi
+            if (tc.tc_tuesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_tuesday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mercredi
+            if (tc.tc_wednesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_wednesday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Jeudi
+            if (tc.tc_thursday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_thursday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Vendredi
+            if (tc.tc_friday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_friday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Samedi
+            if (tc.tc_saturday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_saturday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Dimanche
+            if (tc.tc_sunday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_sunday;
+                rapport.insert();
+            }
+
+        }
+
+        //Lecture de toutes les time_cards Stories des Projets
+        var tc = new GlideRecord('u_gm_time_card_story_prj');
+        tc.addQuery('usrtbl_u_internal_employee', true);
+        tc.addQuery('tc_week_starts_on', '>=', dateFrom);
+        tc.addQuery('tc_week_starts_on', '<=', dateTo);
+        tc.addQuery('tc_user.name', 'DOES NOT CONTAIN', '(admin)');
+        tc.addNotNullQuery('prjtbl_u_otp');
+        tc.query();
+        _logsIn.push('RBH Step Internal-Lecture de toutes les time_cards Stories des Projets = ' + tc.getRowCount());
+
+        while (tc.next()) {
+            rapport.u_periode = datePeriodeComptable; //Période
+            rapport.u_utilisateur = tc.usrtbl_sys_id;
+            rapport.u_otp = tc.prjtbl_u_otp;
+            //if( tc.tasktbl_u_numero_element == '' ) 
+            //rapport.u_noelement = tc.cap_u_numero_element;
+            rapport.u_noelement = tc.prjtasktbl_u_numero_element;
+            //else
+            //rapport.u_noelement = tc.tasktbl_u_numero_element;
+            rapport.u_centrecout = tc.usrtbl_cost_center;
+            rapport.u_interne = true;
+            rapport.u_timestamp = timestamp;
+            rapport.u_timecard = tc.tc_sys_id;
+            rapport.u_state = tc.ft_state;
+            rapport.u_estcap = "";
+            //rapport.u_rate_type = tc.tc_rate_type.getDisplayValue();
+
+            var dateJour = new GlideDateTime(tc.tc_week_starts_on);
+            var capitalisable = tc.prjtbl_u_imputation;
+            if (capitalisable == "Immobilisation" || capitalisable == "Capitalisable")
+                rapport.u_estcap = "X";
+
+            //Lundi
+            if (tc.tc_monday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_monday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mardi
+            if (tc.tc_tuesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_tuesday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mercredi
+            if (tc.tc_wednesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_wednesday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Jeudi
+            if (tc.tc_thursday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_thursday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Vendredi
+            if (tc.tc_friday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_friday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Samedi
+            if (tc.tc_saturday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_saturday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Dimanche
+            if (tc.tc_sunday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_sunday;
+                rapport.insert();
+            }
+
+        }
+
+        //Lecture de toutes les time_cards Incidents des Projets -- COLLAB-2998
+        var tcInc = new GlideRecord('u_gm_time_card_inc_prj');
+        tcInc.addQuery('usrtbl_u_internal_employee', true);
+        tcInc.addQuery('tc_week_starts_on', '>=', dateFrom);
+        tcInc.addQuery('tc_week_starts_on', '<=', dateTo);
+        tcInc.addQuery('tc_user.name', 'DOES NOT CONTAIN', '(admin)');
+        tcInc.addNotNullQuery('prjtbl_u_otp');
+        tcInc.query();
+        _logsIn.push('RBH Step Internal-les time_cards Incidents des Projets = ' + tcInc.getRowCount());
+
+        while (tcInc.next()) {
+            rapport.u_periode = datePeriodeComptable; //Période
+            rapport.u_utilisateur = tcInc.usrtbl_sys_id;
+            rapport.u_otp = tcInc.prjtbl_u_otp;
+            //if( tcInc.tasktbl_u_numero_element == '' ) 
+            //rapport.u_noelement = tcInc.cap_u_numero_element;
+            rapport.u_noelement = tcInc.prjtasktbl_u_numero_element;
+            //else
+            //rapport.u_noelement = tcInc.tasktbl_u_numero_element;
+            rapport.u_centrecout = tcInc.usrtbl_cost_center;
+            rapport.u_interne = true;
+            rapport.u_timestamp = timestamp;
+            rapport.u_timecard = tcInc.tc_sys_id;
+            rapport.u_state = tcInc.ft_state;
+            rapport.u_estcap = "";
+            //rapport.u_rate_type = tcInc.tc_rate_type.getDisplayValue();
+
+            var dateJour = new GlideDateTime(tcInc.tc_week_starts_on);
+            var capitalisable = tcInc.prjtbl_u_imputation;
+            if (capitalisable == "Immobilisation" || capitalisable == "Capitalisable")
+                rapport.u_estcap = "X";
+
+            //Lundi
+            if (tcInc.tc_monday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcInc.tc_monday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mardi
+            if (tcInc.tc_tuesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcInc.tc_tuesday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mercredi
+            if (tcInc.tc_wednesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcInc.tc_wednesday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Jeudi
+            if (tcInc.tc_thursday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcInc.tc_thursday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Vendredi
+            if (tcInc.tc_friday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcInc.tc_friday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Samedi
+            if (tcInc.tc_saturday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcInc.tc_saturday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Dimanche
+            if (tcInc.tc_sunday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcInc.tc_sunday;
+                rapport.insert();
+            }
+
+        }
+
+        //Lecture de toutes les time_cards Tâches d'incidents des Projets -- COLLAB-4045
+        var tcIncTask = new GlideRecord('u_gm_time_card_inc_task_prj');
+        tcIncTask.addQuery('usrtbl_u_internal_employee', true);
+        tcIncTask.addQuery('tc_week_starts_on', '>=', dateFrom);
+        tcIncTask.addQuery('tc_week_starts_on', '<=', dateTo);
+        tcIncTask.addQuery('tc_user.name', 'DOES NOT CONTAIN', '(admin)');
+        tcIncTask.addNotNullQuery('prjtbl_u_otp');
+        tcIncTask.query();
+        _logsIn.push('RBH Step Internal-Lecture de toutes les time_cards Tâches d incidents des Projets Count = ' + tcIncTask.getRowCount());
+
+        while (tcIncTask.next()) {
+            rapport.u_periode = datePeriodeComptable; //Période
+            rapport.u_utilisateur = tcIncTask.usrtbl_sys_id;
+            rapport.u_otp = tcIncTask.prjtbl_u_otp;
+            //if( tcInc.tasktbl_u_numero_element == '' ) 
+            //rapport.u_noelement = tcInc.cap_u_numero_element;
+            rapport.u_noelement = tcIncTask.prjtasktbl_u_numero_element;
+            //else
+            //rapport.u_noelement = tcInc.tasktbl_u_numero_element;
+            rapport.u_centrecout = tcIncTask.usrtbl_cost_center;
+            rapport.u_interne = true;
+            rapport.u_timestamp = timestamp;
+            rapport.u_timecard = tcIncTask.tc_sys_id;
+            rapport.u_state = tcIncTask.ft_state;
+            rapport.u_estcap = "";
+            //rapport.u_rate_type = tcInc.tc_rate_type.getDisplayValue();
+
+            var dateJour = new GlideDateTime(tcIncTask.tc_week_starts_on);
+            var capitalisable = tcIncTask.prjtbl_u_imputation;
+            if (capitalisable == "Immobilisation" || capitalisable == "Capitalisable")
+                rapport.u_estcap = "X";
+
+            //Lundi
+            if (tcIncTask.tc_monday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncTask.tc_monday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mardi
+            if (tcIncTask.tc_tuesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncTask.tc_tuesday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mercredi
+            if (tcIncTask.tc_wednesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncTask.tc_wednesday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Jeudi
+            if (tcIncTask.tc_thursday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncTask.tc_thursday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Vendredi
+            if (tcIncTask.tc_friday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncTask.tc_friday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Samedi
+            if (tcIncTask.tc_saturday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncTask.tc_saturday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Dimanche
+            if (tcIncTask.tc_sunday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncTask.tc_sunday;
+                rapport.insert();
+            }
+
+        }
+
+        //Lecture de toutes les time_cards Tâches de Stories des Projets
+        var tc = new GlideRecord('u_gm_time_card_story_task_prj');
+        tc.addQuery('usrtbl_u_internal_employee', true);
+        tc.addQuery('tc_week_starts_on', '>=', dateFrom);
+        tc.addQuery('tc_week_starts_on', '<=', dateTo);
+        tc.addQuery('tc_user.name', 'DOES NOT CONTAIN', '(admin)');
+        tc.addNotNullQuery('prjtbl_u_otp');
+        tc.query();
+        _logsIn.push('RBH Step Internal-Lecture de toutes les time_cards Tâches de Stories des Projets Count = ' + tc.getRowCount());
+        while (tc.next()) {
+            rapport.u_periode = datePeriodeComptable; //Période
+            rapport.u_utilisateur = tc.usrtbl_sys_id;
+            rapport.u_otp = tc.prjtbl_u_otp;
+            //if( tc.tasktbl_u_numero_element == '' ) 
+            rapport.u_noelement = tc.cap_u_numero_element;
+            //else
+            //rapport.u_noelement = tc.tasktbl_u_numero_element;
+            rapport.u_centrecout = tc.usrtbl_cost_center;
+            rapport.u_interne = true;
+            rapport.u_timestamp = timestamp;
+            rapport.u_timecard = tc.tc_sys_id;
+            rapport.u_state = tc.ft_state;
+            rapport.u_estcap = "";
+            //rapport.u_rate_type = tc.tc_rate_type.getDisplayValue();
+
+            var dateJour = new GlideDateTime(tc.tc_week_starts_on);
+            var capitalisable = tc.prjtbl_u_imputation;
+            if (capitalisable == "Immobilisation" || capitalisable == "Capitalisable")
+                rapport.u_estcap = "X";
+
+            //Lundi
+            if (tc.tc_monday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_monday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mardi
+            if (tc.tc_tuesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_tuesday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mercredi
+            if (tc.tc_wednesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_wednesday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Jeudi
+            if (tc.tc_thursday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_thursday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Vendredi
+            if (tc.tc_friday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_friday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Samedi
+            if (tc.tc_saturday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_saturday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Dimanche
+            if (tc.tc_sunday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_sunday;
+                rapport.insert();
+            }
+
+        }
+
+        //Lecture de toutes les time_cards Stories des Demandes
+        var tc = new GlideRecord('u_gm_time_card_story_dmn');
+        tc.addQuery('usrtbl_u_internal_employee', true);
+        tc.addQuery('tc_week_starts_on', '>=', dateFrom);
+        tc.addQuery('tc_week_starts_on', '<=', dateTo);
+        tc.addNotNullQuery('strtbl_demand'); // New - STRY0002191
+        tc.addNullQuery('strtbl_project'); // New - STRY0002191
+        tc.addQuery('tc_user.name', 'DOES NOT CONTAIN', '(admin)');
+        tc.addNotNullQuery('dmntbl_u_otp');
+        tc.query();
+        _logsIn.push('RBH Step Internal-Lecture de toutes les time_cards Stories des Demandes Count = ' + tc.getRowCount());
+        while (tc.next()) {
+            rapport.u_periode = datePeriodeComptable; //Période
+            rapport.u_utilisateur = tc.usrtbl_sys_id;
+            rapport.u_otp = tc.dmntbl_u_otp;
+            //if( tc.tasktbl_u_numero_element == '' ) 
+            rapport.u_noelement = tc.cap_u_numero_element;
+            //else
+            //rapport.u_noelement = tc.tasktbl_u_numero_element;
+            rapport.u_centrecout = tc.usrtbl_cost_center;
+            rapport.u_interne = true;
+            rapport.u_timestamp = timestamp;
+            rapport.u_timecard = tc.tc_sys_id;
+            rapport.u_state = tc.ft_state;
+            rapport.u_estcap = "";
+            //rapport.u_rate_type = tc.tc_rate_type.getDisplayValue();
+
+            var dateJour = new GlideDateTime(tc.tc_week_starts_on);
+            var capitalisable = tc.dmntbl_u_imputation;
+            if (capitalisable == "Immobilisation" || capitalisable == "Capitalisable")
+                rapport.u_estcap = "X";
+
+            //Lundi
+            if (tc.tc_monday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_monday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mardi
+            if (tc.tc_tuesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_tuesday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mercredi
+            if (tc.tc_wednesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_wednesday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Jeudi
+            if (tc.tc_thursday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_thursday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Vendredi
+            if (tc.tc_friday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_friday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Samedi
+            if (tc.tc_saturday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_saturday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Dimanche
+            if (tc.tc_sunday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_sunday;
+                rapport.insert();
+            }
+
+        }
+
+        //Lecture de toutes les time_cards Programmes
+        var tc = new GlideRecord('u_gm_time_card_program');
+        tc.addQuery('usrtbl_u_internal_employee', true);
+        tc.addQuery('tc_week_starts_on', '>=', dateFrom);
+        tc.addQuery('tc_week_starts_on', '<=', dateTo);
+        tc.addQuery('tc_user.name', 'DOES NOT CONTAIN', '(admin)');
+        tc.addNotNullQuery('pgmtbl_u_otp');
+        tc.query();
+        _logsIn.push('RBH Step Internal-Lecture de toutes les time_cards Programmes Count = ' + tc.getRowCount());
+        while (tc.next()) {
+            rapport.u_periode = datePeriodeComptable; //Période
+            rapport.u_utilisateur = tc.usrtbl_sys_id;
+            rapport.u_otp = tc.pgmtbl_u_otp;
+            if (tc.tasktbl_u_numero_element == '')
+                rapport.u_noelement = tc.task_cap_u_numero_element;
+            else
+                rapport.u_noelement = tc.tasktbl_u_numero_element;
+            rapport.u_centrecout = tc.usrtbl_cost_center;
+            rapport.u_interne = true;
+            rapport.u_timestamp = timestamp;
+            rapport.u_timecard = tc.tc_sys_id;
+            rapport.u_state = tc.ft_state;
+            rapport.u_estcap = "";
+
+            var dateJour = new GlideDateTime(tc.tc_week_starts_on);
+            var capitalisable = tc.pgmtbl_u_imputation;
+            if (capitalisable == "Immobilisation" || capitalisable == "Capitalisable")
+                rapport.u_estcap = "X";
+
+            //Lundi
+            if (tc.tc_monday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_monday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mardi
+            if (tc.tc_tuesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_tuesday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mercredi
+            if (tc.tc_wednesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_wednesday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Jeudi
+            if (tc.tc_thursday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_thursday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Vendredi
+            if (tc.tc_friday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_friday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Samedi
+            if (tc.tc_saturday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_saturday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Dimanche
+            if (tc.tc_sunday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tc_sunday;
+                rapport.insert();
+            }
+
+        }
+
+        //Summarize
+        var ga = new GlideAggregate('u_rapport_heures_sap_extract');
+        ga.addAggregate('SUM', 'u_nbrheures');
+        ga.groupBy('u_utilisateur');
+        ga.groupBy('u_otp');
+        ga.groupBy('u_noelement');
+        ga.groupBy('u_centrecout');
+        ga.groupBy('u_noelement');
+        ga.groupBy('u_estcap');
+        ga.addQuery('u_interne', true);
+        ga.query();
+
+        while (ga.next()) {
+            if (ga.u_otp.trim() != "") {
+                rapport.u_timestamp = timestamp;
+                rapport.u_utilisateur = ga.u_utilisateur;
+                rapport.u_otp = ga.u_otp;
+                rapport.u_nbrheures = ga.getAggregate('SUM', 'u_nbrheures');
+                rapport.u_noelement = ga.u_noelement;
+                rapport.u_centrecout = ga.u_centrecout;
+                rapport.u_summary = true;
+                rapport.u_interne = true;
+                rapport.u_immobilisation = ga.u_immobilisation;
+                rapport.u_frais_reporte = ga.u_frais_reporte;
+                rapport.u_estcap = ga.u_estcap;
+                rapport.insert();
+            }
+        }
+        _logsIn.push('----------------End--------generateInternalReport--------');
+
+        gs.log(_logsIn.join('\n'), 'Energir_Internal');
+    },
+
+    /*****************************************************************************************************************
+	Fonction: generateExternalReport
+	Paramètre: month_year = Date format AAAA-MM-JJ
+	Critères:
+	- Feuilles de temps (peu importe le statut)
+	- Employés externes
+	- Tous les jours du mois/année sélectionné (un mois à la fois)
+ 	*****************************************************************************************************************/
+
+    generateExternalReport: function(dateFrom, dateTo, month) {
+        //Ecriture dans la table u_rapport_heures_sap_extract
+        var _logs = [];
+        var rapport = new GlideRecord('u_rapport_heures_sap_extract');
+        rapport.addQuery('u_interne', false);
+        rapport.deleteMultiple();
+        rapport.initialize();
+
+        var timestamp = this.getTimeStamp();
+        var premierLundi = this.firstMonday(dateFrom);
+        //Lecture de toutes les time_cards Demandes
+        var tcDemExt = new GlideRecord('u_gm_time_card_demand');
+        tcDemExt.addQuery('usrtbl_u_internal_employee', false);
+        tcDemExt.addQuery('tc_week_starts_on', '>=', dateFrom);
+        tcDemExt.addQuery('tc_week_starts_on', '<=', dateTo);
+        tcDemExt.addQuery('tc_user.name', 'DOES NOT CONTAIN', '(admin)');
+        tcDemExt.query();
+        _logs.push('----------Start------------generateExternalReport-----------\n');
+        _logs.push('RBH-Lecture toutes les time_cards Demande' + '\n' + 'RBH StepExternal- Date from = ' + dateFrom + '\n' + 'RBH StepExternal- Date to = ' + dateTo + '\n' + 'RBH StepExternal- Month = ' + month + '\n' + 'RBH StepExternal-time_cards Demandes COUNT = ' + tcDemExt.getRowCount());
+        while (tcDemExt.next()) {
+            rapport.u_periode = dateTo; //Période
+            rapport.u_timestamp = timestamp;
+            rapport.u_utilisateur = tcDemExt.usrtbl_sys_id;
+            rapport.u_otp = tcDemExt.dmntbl_u_otp;
+            if (tcDemExt.tasktbl_u_numero_element == '')
+                rapport.u_noelement = tcDemExt.cap_u_numero_element;
+            else
+                rapport.u_noelement = tcDemExt.tasktbl_u_numero_element;
+            rapport.u_centrecout = tcDemExt.usrtbl_cost_center;
+            rapport.u_interne = false;
+            rapport.u_timecard = tcDemExt.tc_sys_id;
+            rapport.u_numero_commande = tcDemExt.usrtbl_u_numero_commande;
+            rapport.u_numero_poste = tcDemExt.usrtbl_u_numero_poste;
+            rapport.u_state = tcDemExt.ft_state;
+            //rapport.u_rate_type = tc.tc_rate_type.getDisplayValue();
+            rapport.u_taux = tcDemExt.lrc_hourly_rate;
+            if (tcDemExt.u_otp == '')
+                rapport.u_cc_rec = tcDemExt.usrtbl_cost_center.code;
+            rapport.u_text = tcDemExt.usrtbl_user_name + '-' + dateTo;
+            var dateJour = new GlideDateTime(tcDemExt.tc_week_starts_on);
+            //gs.print('SG date joue EXT' + dateJour);
+
+            rapport.u_estcap = "";
+            var capitalisable = tcDemExt.dmntbl_u_imputation;
+            if (capitalisable == "Immobilisation" || capitalisable == "Capitalisable")
+                rapport.u_estcap = "X";
+
+
+            //Lundi
+            //gs.print('SG Date du jour' + dateJour +  ' mois du jour' + dateJour.getMonthUTC() + ' mois' + month);
+            if (dateJour.getMonthUTC() == month && tcDemExt.tc_monday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcDemExt.tc_monday;
+                //gs.print('SG date lundi EXT' + rapport.u_semaine);
+                rapport.u_montant = tcDemExt.tc_monday * tcDemExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mardi
+            if (dateJour.getMonthUTC() == month && tcDemExt.tc_tuesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcDemExt.tc_tuesday;
+                rapport.u_montant = tcDemExt.tc_tuesday * tcDemExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mercredi
+            if (dateJour.getMonthUTC() == month && tcDemExt.tc_wednesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcDemExt.tc_wednesday;
+                rapport.u_montant = tcDemExt.tc_wednesday * tcDemExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Jeudi
+            if (dateJour.getMonthUTC() == month && tcDemExt.tc_thursday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcDemExt.tc_thursday;
+                rapport.u_montant = tcDemExt.tc_thursday * tcDemExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Vendredi
+            if (dateJour.getMonthUTC() == month && tcDemExt.tc_friday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcDemExt.tc_friday;
+                rapport.u_montant = tcDemExt.tc_friday * tcDemExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Samedi
+            if (dateJour.getMonthUTC() == month && tcDemExt.tc_saturday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcDemExt.tc_saturday;
+                rapport.u_montant = tcDemExt.tc_saturday * tcDemExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Dimanche
+            if (dateJour.getMonthUTC() == month && tcDemExt.tc_sunday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcDemExt.tc_sunday;
+                rapport.u_montant = tcDemExt.tc_sunday * tcDemExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+        }
+
+        //Lecture de toutes les time_cards Changements
+        var tcChgExt = new GlideAggregate('u_gm_time_card_change');
+        tcChgExt.addQuery('usrtbl_u_internal_employee', 'false');
+        tcChgExt.addQuery('tc_week_starts_on', '>=', dateFrom);
+        tcChgExt.addQuery('tc_week_starts_on', '<=', dateTo);
+        tcChgExt.addQuery('tc_user.name', 'DOES NOT CONTAIN', '(admin)');
+        tcChgExt.query();
+        _logs.push('RBH-Lecture de toutes les time_cards Changements' + '\n' + 'RBH StepExternal-time_cards Changements COUNT = ' + tcChgExt.getRowCount());
+        while (tcChgExt.next()) {
+            rapport.u_periode = dateTo; //Période
+            rapport.u_timestamp = timestamp;
+            rapport.u_utilisateur = tcChgExt.usrtbl_sys_id;
+            rapport.u_otp = tcChgExt.dmntbl_u_otp; // OTP va venir de la Demande
+            if (tcChgExt.tasktbl_u_numero_element == '')
+                rapport.u_noelement = tcChgExt.cap_u_numero_element;
+            else
+                rapport.u_noelement = tcChgExt.tasktbl_u_numero_element;
+            rapport.u_centrecout = tcChgExt.usrtbl_cost_center;
+            rapport.u_timecard = tcChgExt.tc_sys_id;
+            rapport.u_numero_commande = tcChgExt.usrtbl_u_numero_commande; // Toujours ça
+            rapport.u_numero_poste = tcChgExt.usrtbl_u_numero_poste; // Toujours ça
+            rapport.u_interne = false;
+            rapport.u_state = tcChgExt.ft_state;
+            //rapport.u_rate_type = tc.tc_rate_type.getDisplayValue();
+            rapport.u_taux = tcChgExt.lrc_hourly_rate;
+            if (tcChgExt.u_otp == '')
+                rapport.u_cc_rec = tcChgExt.usrtbl_cost_center.code;
+            rapport.u_text = tcChgExt.usrtbl_user_name + '-' + dateTo;
+
+            var dateJour = new GlideDateTime(tcChgExt.tc_week_starts_on);
+
+            rapport.u_estcap = "";
+            var capitalisable = tcChgExt.dmntbl_u_imputation; // Imputation va venir de la Demande
+            if (capitalisable == "Immobilisation" || capitalisable == "Capitalisable")
+                rapport.u_estcap = "X";
+
+
+            //Lundi
+            if (dateJour.getMonthUTC() == month && tcChgExt.tc_monday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcChgExt.tc_monday;
+                rapport.u_montant = tcChgExt.tc_monday * tcChgExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mardi
+            if (dateJour.getMonthUTC() == month && tcChgExt.tc_tuesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcChgExt.tc_tuesday;
+                rapport.u_montant = tcChgExt.tc_tuesday * tcChgExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mercredi
+            if (dateJour.getMonthUTC() == month && tcChgExt.tc_wednesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcChgExt.tc_wednesday;
+                rapport.u_montant = tcChgExt.tc_wednesday * tcChgExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Jeudi
+            if (dateJour.getMonthUTC() == month && tcChgExt.tc_thursday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcChgExt.tc_thursday;
+                rapport.u_montant = tcChgExt.tc_thursday * tcChgExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Vendredi
+            if (dateJour.getMonthUTC() == month && tcChgExt.tc_friday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcChgExt.tc_friday;
+                rapport.u_montant = tcChgExt.tc_friday * tcChgExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Samedi
+            if (dateJour.getMonthUTC() == month && tcChgExt.tc_saturday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcChgExt.tc_saturday;
+                rapport.u_montant = tcChgExt.tc_saturday * tcChgExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Dimanche
+            if (dateJour.getMonthUTC() == month && tcChgExt.tc_sunday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcChgExt.tc_sunday;
+                rapport.u_montant = tcChgExt.tc_sunday * tcChgExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+        }
+
+        //Lecture de toutes les time_cards Projets
+        var tcPrjExt = new GlideAggregate('u_gm_time_card_project');
+        tcPrjExt.addQuery('usrtbl_u_internal_employee', false);
+        tcPrjExt.addQuery('tc_week_starts_on', '>=', dateFrom);
+        tcPrjExt.addQuery('tc_week_starts_on', '<=', dateTo);
+        tcPrjExt.addQuery('tc_user.name', 'DOES NOT CONTAIN', '(admin)');
+        tcPrjExt.query();
+        _logs.push('RBH-Lecture de toutes les time_cards Projets' + '\n' + 'RBH StepExternal- time_cards Projets COUNT = ' + tcPrjExt.getRowCount());
+        while (tcPrjExt.next()) {
+            rapport.u_periode = dateTo; //Période
+            rapport.u_timestamp = timestamp;
+            rapport.u_utilisateur = tcPrjExt.usrtbl_sys_id;
+            rapport.u_otp = tcPrjExt.prjtbl_u_otp;
+            if (tcPrjExt.tasktbl_u_numero_element == '')
+                rapport.u_noelement = tcPrjExt.cap_u_numero_element;
+            else
+                rapport.u_noelement = tcPrjExt.tasktbl_u_numero_element;
+            rapport.u_centrecout = tcPrjExt.usrtbl_cost_center;
+            rapport.u_timecard = tcPrjExt.tc_sys_id;
+            rapport.u_numero_commande = tcPrjExt.usrtbl_u_numero_commande;
+            rapport.u_numero_poste = tcPrjExt.usrtbl_u_numero_poste;
+            rapport.u_interne = false;
+            rapport.u_state = tcPrjExt.ft_state;
+            //rapport.u_rate_type = tc.tc_rate_type.getDisplayValue();
+            rapport.u_taux = tcPrjExt.lrc_hourly_rate;
+            if (tcPrjExt.u_otp == '')
+                rapport.u_cc_rec = tcPrjExt.usrtbl_cost_center.code;
+            rapport.u_text = tcPrjExt.usrtbl_user_name + '-' + dateTo;
+            var dateJour = new GlideDateTime(tcPrjExt.tc_week_starts_on);
+
+            rapport.u_estcap = "";
+            var capitalisable = tcPrjExt.prjtbl_u_imputation;
+            if (capitalisable == "Immobilisation" || capitalisable == "Capitalisable")
+                rapport.u_estcap = "X";
+
+            //Lundi
+            if (dateJour.getMonthUTC() == month && tcPrjExt.tc_monday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcPrjExt.tc_monday;
+                rapport.u_montant = tcPrjExt.tc_monday * tcPrjExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mardi
+            if (dateJour.getMonthUTC() == month && tcPrjExt.tc_tuesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcPrjExt.tc_tuesday;
+                rapport.u_montant = tcPrjExt.tc_tuesday * tcPrjExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mercredi
+            if (dateJour.getMonthUTC() == month && tcPrjExt.tc_wednesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcPrjExt.tc_wednesday;
+                rapport.u_montant = tcPrjExt.tc_wednesday * tcPrjExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Jeudi
+            if (dateJour.getMonthUTC() == month && tcPrjExt.tc_thursday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcPrjExt.tc_thursday;
+                rapport.u_montant = tcPrjExt.tc_thursday * tcPrjExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Vendredi
+            if (dateJour.getMonthUTC() == month && tcPrjExt.tc_friday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcPrjExt.tc_friday;
+                rapport.u_montant = tcPrjExt.tc_friday * tcPrjExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Samedi
+            if (dateJour.getMonthUTC() == month && tcPrjExt.tc_saturday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcPrjExt.tc_saturday;
+                rapport.u_montant = tcPrjExt.tc_saturday * tcPrjExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Dimanche
+            if (dateJour.getMonthUTC() == month && tcPrjExt.tc_sunday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcPrjExt.tc_sunday;
+                rapport.u_montant = tcPrjExt.tc_sunday * tcPrjExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+        }
+
+        //Lecture de toutes les time_cards Stories des Projets
+        var tcStrExt = new GlideAggregate('u_gm_time_card_story_prj');
+        tcStrExt.addQuery('usrtbl_u_internal_employee', false);
+        tcStrExt.addQuery('tc_week_starts_on', '>=', dateFrom);
+        tcStrExt.addQuery('tc_week_starts_on', '<=', dateTo);
+        tcStrExt.addQuery('tc_user.name', 'DOES NOT CONTAIN', '(admin)');
+        tcStrExt.query();
+        _logs.push('RBH-Lecture de toutes les time_cards Stories des Projets' + '\n' + 'RBH StepExternal- time_cards Stories des Projets COUNT = ' + tcStrExt.getRowCount());
+        while (tcStrExt.next()) {
+            rapport.u_periode = dateTo; //Période
+            rapport.u_timestamp = timestamp;
+            rapport.u_utilisateur = tcStrExt.usrtbl_sys_id;
+            rapport.u_otp = tcStrExt.prjtbl_u_otp;
+            //if( tcStrExt.tasktbl_u_numero_element == '' )
+            //rapport.u_noelement = tcStrExt.cap_u_numero_element;
+            rapport.u_noelement = tcStrExt.prjtasktbl_u_numero_element;
+            //else
+            //rapport.u_noelement = tcStrExt.tasktbl_u_numero_element;
+            rapport.u_centrecout = tcStrExt.usrtbl_cost_center;
+            rapport.u_timecard = tcStrExt.tc_sys_id;
+            rapport.u_numero_commande = tcStrExt.usrtbl_u_numero_commande;
+            rapport.u_numero_poste = tcStrExt.usrtbl_u_numero_poste;
+            rapport.u_interne = false;
+            rapport.u_state = tcStrExt.ft_state;
+            //rapport.u_rate_type = tc.tc_rate_type.getDisplayValue();
+            rapport.u_taux = tcStrExt.lrc_hourly_rate;
+            if (tcStrExt.u_otp == '')
+                rapport.u_cc_rec = tcStrExt.usrtbl_cost_center.code;
+            rapport.u_text = tcStrExt.usrtbl_user_name + '-' + dateTo;
+            var dateJour = new GlideDateTime(tcStrExt.tc_week_starts_on);
+
+            rapport.u_estcap = "";
+            var capitalisable = tcStrExt.prjtbl_u_imputation;
+            if (capitalisable == "Immobilisation" || capitalisable == "Capitalisable")
+                rapport.u_estcap = "X";
+
+            //Lundi
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_monday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_monday;
+                rapport.u_montant = tcStrExt.tc_monday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mardi
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_tuesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_tuesday;
+                rapport.u_montant = tcStrExt.tc_tuesday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mercredi
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_wednesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_wednesday;
+                rapport.u_montant = tcStrExt.tc_wednesday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Jeudi
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_thursday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_thursday;
+                rapport.u_montant = tcStrExt.tc_thursday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Vendredi
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_friday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_friday;
+                rapport.u_montant = tcStrExt.tc_friday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Samedi
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_saturday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_saturday;
+                rapport.u_montant = tcStrExt.tc_saturday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Dimanche
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_sunday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_sunday;
+                rapport.u_montant = tcStrExt.tc_sunday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+        }
+
+        //Lecture de toutes les time_cards Incidents des Projets -- COLLAB-2998
+        var tcIncExt = new GlideAggregate('u_gm_time_card_inc_prj');
+        tcIncExt.addQuery('usrtbl_u_internal_employee', false);
+        tcIncExt.addQuery('tc_week_starts_on', '>=', dateFrom);
+        tcIncExt.addQuery('tc_week_starts_on', '<=', dateTo);
+        tcIncExt.addQuery('tc_user.name', 'DOES NOT CONTAIN', '(admin)');
+        tcIncExt.query();
+        _logs.push('Lecture de toutes les time_cards Incidents des Projets' + '\n' + 'RBH StepExternal- time_cards Incidents des Projets COUNT = ' + tcIncExt.getRowCount());
+        while (tcIncExt.next()) {
+            rapport.u_periode = dateTo; //Période
+            rapport.u_timestamp = timestamp;
+            rapport.u_utilisateur = tcIncExt.usrtbl_sys_id;
+            rapport.u_otp = tcIncExt.prjtbl_u_otp;
+            //if( tcStrExt.tasktbl_u_numero_element == '' )
+            //rapport.u_noelement = tcStrExt.cap_u_numero_element;
+            rapport.u_noelement = tcIncExt.prjtasktbl_u_numero_element;
+            //else
+            //rapport.u_noelement = tcStrExt.tasktbl_u_numero_element;
+            rapport.u_centrecout = tcIncExt.usrtbl_cost_center;
+            rapport.u_timecard = tcIncExt.tc_sys_id;
+            rapport.u_numero_commande = tcIncExt.usrtbl_u_numero_commande;
+            rapport.u_numero_poste = tcIncExt.usrtbl_u_numero_poste;
+            rapport.u_interne = false;
+            rapport.u_state = tcIncExt.ft_state;
+            //rapport.u_rate_type = tc.tc_rate_type.getDisplayValue();
+            rapport.u_taux = tcIncExt.lrc_hourly_rate;
+            if (tcIncExt.u_otp == '')
+                rapport.u_cc_rec = tcIncExt.usrtbl_cost_center.code;
+            rapport.u_text = tcIncExt.usrtbl_user_name + '-' + dateTo;
+            var dateJour = new GlideDateTime(tcIncExt.tc_week_starts_on);
+
+            rapport.u_estcap = "";
+            var capitalisable = tcIncExt.prjtbl_u_imputation;
+            if (capitalisable == "Immobilisation" || capitalisable == "Capitalisable")
+                rapport.u_estcap = "X";
+
+            //Lundi
+            if (dateJour.getMonthUTC() == month && tcIncExt.tc_monday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncExt.tc_monday;
+                rapport.u_montant = tcIncExt.tc_monday * tcIncExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mardi
+            if (dateJour.getMonthUTC() == month && tcIncExt.tc_tuesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncExt.tc_tuesday;
+                rapport.u_montant = tcIncExt.tc_tuesday * tcIncExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mercredi
+            if (dateJour.getMonthUTC() == month && tcIncExt.tc_wednesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncExt.tc_wednesday;
+                rapport.u_montant = tcIncExt.tc_wednesday * tcIncExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Jeudi
+            if (dateJour.getMonthUTC() == month && tcIncExt.tc_thursday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncExt.tc_thursday;
+                rapport.u_montant = tcIncExt.tc_thursday * tcIncExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Vendredi
+            if (dateJour.getMonthUTC() == month && tcIncExt.tc_friday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncExt.tc_friday;
+                rapport.u_montant = tcIncExt.tc_friday * tcIncExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Samedi
+            if (dateJour.getMonthUTC() == month && tcIncExt.tc_saturday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncExt.tc_saturday;
+                rapport.u_montant = tcIncExt.tc_saturday * tcIncExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Dimanche
+            if (dateJour.getMonthUTC() == month && tcIncExt.tc_sunday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncExt.tc_sunday;
+                rapport.u_montant = tcIncExt.tc_sunday * tcIncExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+        }
+
+        //Lecture de toutes les time_cards Tâches d'incidents des Projets -- COLLAB-4045
+        var tcIncTaskExt = new GlideAggregate('u_gm_time_card_inc_task_prj');
+        tcIncTaskExt.addQuery('usrtbl_u_internal_employee', false);
+        tcIncTaskExt.addQuery('tc_week_starts_on', '>=', dateFrom);
+        tcIncTaskExt.addQuery('tc_week_starts_on', '<=', dateTo);
+        tcIncTaskExt.addQuery('tc_user.name', 'DOES NOT CONTAIN', '(admin)');
+        tcIncTaskExt.query();
+        _logs.push("Lecture de toutes les time_cards Tâches d'incidents des Projets" + '\n' + "RBH StepExternal- Tâches d'incidents des Projets COUNT = " + tcIncTaskExt.getRowCount());
+        while (tcIncTaskExt.next()) {
+            rapport.u_periode = dateTo; //Période
+            rapport.u_timestamp = timestamp;
+            rapport.u_utilisateur = tcIncTaskExt.usrtbl_sys_id;
+            rapport.u_otp = tcIncTaskExt.prjtbl_u_otp;
+            //if( tcStrExt.tasktbl_u_numero_element == '' )
+            //rapport.u_noelement = tcStrExt.cap_u_numero_element;
+            rapport.u_noelement = tcIncTaskExt.prjtasktbl_u_numero_element;
+            //else
+            //rapport.u_noelement = tcStrExt.tasktbl_u_numero_element;
+            rapport.u_centrecout = tcIncTaskExt.usrtbl_cost_center;
+            rapport.u_timecard = tcIncTaskExt.tc_sys_id;
+            rapport.u_numero_commande = tcIncTaskExt.usrtbl_u_numero_commande;
+            rapport.u_numero_poste = tcIncTaskExt.usrtbl_u_numero_poste;
+            rapport.u_interne = false;
+            rapport.u_state = tcIncTaskExt.ft_state;
+            //rapport.u_rate_type = tc.tc_rate_type.getDisplayValue();
+            rapport.u_taux = tcIncTaskExt.lrc_hourly_rate;
+            if (tcIncTaskExt.u_otp == '')
+                rapport.u_cc_rec = tcIncTaskExt.usrtbl_cost_center.code;
+            rapport.u_text = tcIncTaskExt.usrtbl_user_name + '-' + dateTo;
+            var dateJour = new GlideDateTime(tcIncTaskExt.tc_week_starts_on);
+
+            rapport.u_estcap = "";
+            var capitalisable = tcIncTaskExt.prjtbl_u_imputation;
+            if (capitalisable == "Immobilisation" || capitalisable == "Capitalisable")
+                rapport.u_estcap = "X";
+
+            //Lundi
+            if (dateJour.getMonthUTC() == month && tcIncTaskExt.tc_monday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncTaskExt.tc_monday;
+                rapport.u_montant = tcIncTaskExt.tc_monday * tcIncTaskExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mardi
+            if (dateJour.getMonthUTC() == month && tcIncTaskExt.tc_tuesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncTaskExt.tc_tuesday;
+                rapport.u_montant = tcIncTaskExt.tc_tuesday * tcIncTaskExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mercredi
+            if (dateJour.getMonthUTC() == month && tcIncTaskExt.tc_wednesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncTaskExt.tc_wednesday;
+                rapport.u_montant = tcIncTaskExt.tc_wednesday * tcIncTaskExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Jeudi
+            if (dateJour.getMonthUTC() == month && tcIncTaskExt.tc_thursday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncTaskExt.tc_thursday;
+                rapport.u_montant = tcIncTaskExt.tc_thursday * tcIncTaskExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Vendredi
+            if (dateJour.getMonthUTC() == month && tcIncTaskExt.tc_friday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncTaskExt.tc_friday;
+                rapport.u_montant = tcIncTaskExt.tc_friday * tcIncTaskExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Samedi
+            if (dateJour.getMonthUTC() == month && tcIncTaskExt.tc_saturday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncTaskExt.tc_saturday;
+                rapport.u_montant = tcIncTaskExt.tc_saturday * tcIncTaskExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Dimanche
+            if (dateJour.getMonthUTC() == month && tcIncTaskExt.tc_sunday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncTaskExt.tc_sunday;
+                rapport.u_montant = tcIncTaskExt.tc_sunday * tcIncTaskExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+        }
+
+        //Lecture de toutes les time_cards Tâches de Stories des Projets
+        var tcStrExt = new GlideAggregate('u_gm_time_card_story_task_prj');
+        tcStrExt.addQuery('usrtbl_u_internal_employee', false);
+        tcStrExt.addQuery('tc_week_starts_on', '>=', dateFrom);
+        tcStrExt.addQuery('tc_week_starts_on', '<=', dateTo);
+        tcStrExt.addQuery('tc_user.name', 'DOES NOT CONTAIN', '(admin)');
+        tcStrExt.query();
+
+        _logs.push("Lecture de toutes les time_cards Tâches de Stories des Projets" + '\n' + "RBH StepExternal- Tâches de Stories des Projets COUNT = " + tcStrExt.getRowCount());
+
+        while (tcStrExt.next()) {
+            rapport.u_periode = dateTo; //Période
+            rapport.u_timestamp = timestamp;
+            rapport.u_utilisateur = tcStrExt.usrtbl_sys_id;
+            rapport.u_otp = tcStrExt.prjtbl_u_otp;
+            //if( tcStrExt.tasktbl_u_numero_element == '' )
+            rapport.u_noelement = tcStrExt.cap_u_numero_element;
+            //else
+            //rapport.u_noelement = tcStrExt.tasktbl_u_numero_element;
+            rapport.u_centrecout = tcStrExt.usrtbl_cost_center;
+            rapport.u_timecard = tcStrExt.tc_sys_id;
+            rapport.u_numero_commande = tcStrExt.usrtbl_u_numero_commande;
+            rapport.u_numero_poste = tcStrExt.usrtbl_u_numero_poste;
+            rapport.u_interne = false;
+            rapport.u_state = tcStrExt.ft_state;
+            //rapport.u_rate_type = tc.tc_rate_type.getDisplayValue();
+            rapport.u_taux = tcStrExt.lrc_hourly_rate;
+            if (tcStrExt.u_otp == '')
+                rapport.u_cc_rec = tcStrExt.usrtbl_cost_center.code;
+            rapport.u_text = tcStrExt.usrtbl_user_name + '-' + dateTo;
+            var dateJour = new GlideDateTime(tcStrExt.tc_week_starts_on);
+
+            rapport.u_estcap = "";
+            var capitalisable = tcStrExt.prjtbl_u_imputation;
+            if (capitalisable == "Immobilisation" || capitalisable == "Capitalisable")
+                rapport.u_estcap = "X";
+
+            //Lundi
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_monday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_monday;
+                rapport.u_montant = tcStrExt.tc_monday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mardi
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_tuesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_tuesday;
+                rapport.u_montant = tcStrExt.tc_tuesday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mercredi
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_wednesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_wednesday;
+                rapport.u_montant = tcStrExt.tc_wednesday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Jeudi
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_thursday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_thursday;
+                rapport.u_montant = tcStrExt.tc_thursday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Vendredi
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_friday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_friday;
+                rapport.u_montant = tcStrExt.tc_friday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Samedi
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_saturday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_saturday;
+                rapport.u_montant = tcStrExt.tc_saturday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Dimanche
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_sunday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_sunday;
+                rapport.u_montant = tcStrExt.tc_sunday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+        }
+
+        //Lecture de toutes les time_cards Stories des Demandes
+        var tcStrExt = new GlideAggregate('u_gm_time_card_story_dmn');
+        tcStrExt.addQuery('usrtbl_u_internal_employee', false);
+        tcStrExt.addQuery('tc_week_starts_on', '>=', dateFrom);
+        tcStrExt.addQuery('tc_week_starts_on', '<=', dateTo);
+        tcStrExt.addNotNullQuery('strtbl_demand'); // New - STRY0002191
+        tcStrExt.addNullQuery('strtbl_project'); // New - STRY0002191
+        tcStrExt.addQuery('tc_user.name', 'DOES NOT CONTAIN', '(admin)');
+        tcStrExt.query();
+        _logs.push("Lecture de toutes les time_cards Stories des Demandes" + '\n' + "RBH StepExternal- les time_cards Stories des Demandes COUNT = " + tcStrExt.getRowCount());
+        while (tcStrExt.next()) {
+            rapport.u_periode = dateTo; //Période
+            rapport.u_timestamp = timestamp;
+            rapport.u_utilisateur = tcStrExt.usrtbl_sys_id;
+            rapport.u_otp = tcStrExt.dmntbl_u_otp;
+            //if( tcStrExt.tasktbl_u_numero_element == '' )
+            rapport.u_noelement = tcStrExt.cap_u_numero_element;
+            //else
+            //rapport.u_noelement = tcStrExt.tasktbl_u_numero_element;
+            rapport.u_centrecout = tcStrExt.usrtbl_cost_center;
+            rapport.u_timecard = tcStrExt.tc_sys_id;
+            rapport.u_numero_commande = tcStrExt.usrtbl_u_numero_commande;
+            rapport.u_numero_poste = tcStrExt.usrtbl_u_numero_poste;
+            rapport.u_interne = false;
+            rapport.u_state = tcStrExt.ft_state;
+            //rapport.u_rate_type = tc.tc_rate_type.getDisplayValue();
+            rapport.u_taux = tcStrExt.lrc_hourly_rate;
+            if (tcStrExt.u_otp == '')
+                rapport.u_cc_rec = tcStrExt.usrtbl_cost_center.code;
+            rapport.u_text = tcStrExt.usrtbl_user_name + '-' + dateTo;
+            var dateJour = new GlideDateTime(tcStrExt.tc_week_starts_on);
+
+            rapport.u_estcap = "";
+            var capitalisable = tcStrExt.dmntbl_u_imputation;
+            if (capitalisable == "Immobilisation" || capitalisable == "Capitalisable")
+                rapport.u_estcap = "X";
+
+            //Lundi
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_monday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_monday;
+                rapport.u_montant = tcStrExt.tc_monday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mardi
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_tuesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_tuesday;
+                rapport.u_montant = tcStrExt.tc_tuesday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+                v
+            }
+            dateJour.addDays(1);
+
+            //Mercredi
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_wednesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_wednesday;
+                rapport.u_montant = tcStrExt.tc_wednesday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Jeudi
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_thursday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_thursday;
+                rapport.u_montant = tcStrExt.tc_thursday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Vendredi
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_friday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_friday;
+                rapport.u_montant = tcStrExt.tc_friday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Samedi
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_saturday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_saturday;
+                rapport.u_montant = tcStrExt.tc_saturday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Dimanche
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_sunday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_sunday;
+                rapport.u_montant = tcStrExt.tc_sunday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+        }
+
+        //Lecture de toutes les time_cards Stories des Problèmes
+        var tcStrExt = new GlideAggregate('u_gm_time_card_story_prb');
+        tcStrExt.addQuery('usrtbl_u_internal_employee', false);
+        tcStrExt.addQuery('tc_week_starts_on', '>=', dateFrom);
+        tcStrExt.addQuery('tc_week_starts_on', '<=', dateTo);
+        tcStrExt.addQuery('tc_user.name', 'DOES NOT CONTAIN', '(admin)');
+        tcStrExt.query();
+        _logs.push("Lecture de toutes les time_cards Stories des Problèmes" + '\n' + "RBH StepExternal- les time_cards Stories des Problèmes COUNT = " + tcStrExt.getRowCount());
+        while (tcStrExt.next()) {
+            rapport.u_periode = dateTo; //Période
+            rapport.u_timestamp = timestamp;
+            rapport.u_utilisateur = tcStrExt.usrtbl_sys_id;
+            rapport.u_otp = ""; // // Il n'y a pas d'OTP pour un problème
+            //if( tcStrExt.tasktbl_u_numero_element == '' )
+            rapport.u_noelement = tcStrExt.cap_u_numero_element;
+            //else
+            //rapport.u_noelement = tcStrExt.tasktbl_u_numero_element;
+            rapport.u_centrecout = tcStrExt.usrtbl_cost_center;
+            rapport.u_timecard = tcStrExt.tc_sys_id;
+            rapport.u_numero_commande = tcStrExt.usrtbl_u_numero_commande;
+            rapport.u_numero_poste = tcStrExt.usrtbl_u_numero_poste;
+            rapport.u_interne = false;
+            rapport.u_state = tcStrExt.ft_state;
+            //rapport.u_rate_type = tc.tc_rate_type.getDisplayValue();
+            rapport.u_taux = tcStrExt.lrc_hourly_rate;
+            if (tcStrExt.u_otp == '')
+                rapport.u_cc_rec = tcStrExt.usrtbl_cost_center.code;
+            rapport.u_text = tcStrExt.usrtbl_user_name + '-' + dateTo;
+            var dateJour = new GlideDateTime(tcStrExt.tc_week_starts_on);
+
+            rapport.u_estcap = "";
+            //var capitalisable = tcStrExt.prbtbl_u_imputation; // // Il n'y a pas d'imputation pour un problème
+            //if( capitalisable == "Immobilisation" || capitalisable == "Capitalisable" )
+            //rapport.u_estcap = "X";
+
+            //Lundi
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_monday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_monday;
+                rapport.u_montant = tcStrExt.tc_monday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mardi
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_tuesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_tuesday;
+                rapport.u_montant = tcStrExt.tc_tuesday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mercredi
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_wednesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_wednesday;
+                rapport.u_montant = tcStrExt.tc_wednesday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Jeudi
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_thursday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_thursday;
+                rapport.u_montant = tcStrExt.tc_thursday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Vendredi
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_friday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_friday;
+                rapport.u_montant = tcStrExt.tc_friday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Samedi
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_saturday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_saturday;
+                rapport.u_montant = tcStrExt.tc_saturday * tcStrExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Dimanche
+            if (dateJour.getMonthUTC() == month && tcStrExt.tc_sunday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcStrExt.tc_sunday;
+                rapport.u_montant = tcChgExt.tc_sunday * tcChgExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+        }
+
+        //Lecture de toutes les time_cards Programmes
+        var tcPgmExt = new GlideAggregate('u_gm_time_card_program');
+        tcPgmExt.addQuery('usrtbl_u_internal_employee', false);
+        tcPgmExt.addQuery('tc_week_starts_on', '>=', dateFrom);
+        tcPgmExt.addQuery('tc_week_starts_on', '<=', dateTo);
+        tcPgmExt.addQuery('tc_user.name', 'DOES NOT CONTAIN', '(admin)');
+        tcPgmExt.query();
+        _logs.push("Lecture de toutes les time_cards Programmes" + '\n' + "RBH StepExternal- les time_cards Programmes COUNT = " + tcStrExt.getRowCount());
+        while (tcPgmExt.next()) {
+            rapport.u_periode = dateTo; //Période
+            rapport.u_timestamp = timestamp;
+            rapport.u_utilisateur = tcPgmExt.usrtbl_sys_id;
+            rapport.u_otp = tcPgmExt.pgmtbl_u_otp;
+            if (tcPgmExt.tasktbl_u_numero_element == '')
+                rapport.u_noelement = tcPgmExt.cap_u_numero_element;
+            else
+                rapport.u_noelement = tcPgmExt.tasktbl_u_numero_element;
+            rapport.u_centrecout = tcPgmExt.usrtbl_cost_center;
+            rapport.u_timecard = tcPgmExt.tc_sys_id;
+            rapport.u_numero_commande = tcPgmExt.usrtbl_u_numero_commande;
+            rapport.u_numero_poste = tcPgmExt.usrtbl_u_numero_poste;
+            rapport.u_interne = false;
+            rapport.u_state = tcPgmExt.ft_state;
+            rapport.u_taux = tcPgmExt.lrc_hourly_rate;
+            if (tcPgmExt.u_otp == '')
+                rapport.u_cc_rec = tcPgmExt.usrtbl_cost_center.code;
+            rapport.u_text = tcPgmExt.usrtbl_user_name + '-' + dateTo;
+            var dateJour = new GlideDateTime(tcPgmExt.tc_week_starts_on);
+
+            rapport.u_estcap = "";
+            var capitalisable = tcPgmExt.pgmtbl_u_imputation;
+            if (capitalisable == "Immobilisation" || capitalisable == "Capitalisable")
+                rapport.u_estcap = "X";
+
+            //Lundi
+            if (dateJour.getMonthUTC() == month && tcPgmExt.tc_monday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcPgmExt.tc_monday;
+                rapport.u_montant = tcPgmExt.tc_monday * tcPgmExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mardi
+            if (dateJour.getMonthUTC() == month && tcPgmExt.tc_tuesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcPgmExt.tc_tuesday;
+                rapport.u_montant = tcPgmExt.tc_tuesday * tcPgmExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mercredi
+            if (dateJour.getMonthUTC() == month && tcPgmExt.tc_wednesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcPgmExt.tc_wednesday;
+                rapport.u_montant = tcPgmExt.tc_wednesday * tcPgmExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Jeudi
+            if (dateJour.getMonthUTC() == month && tcPgmExt.tc_thursday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcPgmExt.tc_thursday;
+                rapport.u_montant = tcPgmExt.tc_thursday * tcPgmExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Vendredi
+            if (dateJour.getMonthUTC() == month && tcPgmExt.tc_friday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcPgmExt.tc_friday;
+                rapport.u_montant = tcPgmExt.tc_friday * tcPgmExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Samedi
+            if (dateJour.getMonthUTC() == month && tcPgmExt.tc_saturday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcPgmExt.tc_saturday;
+                rapport.u_montant = tcPgmExt.tc_saturday * tcPgmExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Dimanche
+            if (dateJour.getMonthUTC() == month && tcPgmExt.tc_sunday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcPgmExt.tc_sunday;
+                rapport.u_montant = tcPgmExt.tc_sunday * tcPgmExt.lrc_hourly_rate;
+                rapport.insert();
+            }
+        }
+
+        //Lecture de toutes les time_cards Incident, Problème, Tâches de catalogue et MEP
+        var tcIncPrbSctExt = new GlideRecord('time_card');
+        var qc = tcIncPrbSctExt.addQuery('task.sys_class_name', 'problem_task');
+        //qc.addOrCondition( 'task.sys_class_name', 'incident_task' ); Ajout du script pour COLLAB-4045
+        qc.addOrCondition('task.sys_class_name', 'sc_task');
+        qc.addOrCondition('task.sys_class_name', 'rm_release');
+        tcIncPrbSctExt.addQuery('user.u_internal_employee', false);
+        tcIncPrbSctExt.addQuery('week_starts_on', '>=', dateFrom);
+        tcIncPrbSctExt.addQuery('week_starts_on', '<=', dateTo);
+        tcIncPrbSctExt.addQuery('user.name', 'DOES NOT CONTAIN', '(admin)');
+        tcIncPrbSctExt.query();
+        _logs.push("Lecture de toutes les time_cards Incident, Problème, Tâches de catalogue et MEP" + '\n' + "RBH StepExternal- les time_cards Incident, Problème, Tâches de catalogue et MEP COUNT = " + tcIncPrbSctExt.getRowCount());
+        while (tcIncPrbSctExt.next()) {
+            rapport.u_periode = dateTo; //Période
+            rapport.u_timestamp = timestamp;
+            rapport.u_utilisateur = tcIncPrbSctExt.user.sys_id;
+            rapport.u_otp = '';
+            rapport.u_noelement = '';
+            rapport.u_centrecout = tcIncPrbSctExt.user.cost_center;
+            rapport.u_timecard = tcIncPrbSctExt.sys_id;
+            rapport.u_numero_commande = tcIncPrbSctExt.user.u_numero_commande;
+            rapport.u_numero_poste = tcIncPrbSctExt.user.u_numero_poste;
+            rapport.u_interne = false;
+            rapport.u_state = tcIncPrbSctExt.state;
+            //rapport.u_rate_type = tc.getDisplayValue('rate_type');
+            var laborRate = this._getLaborRateForUser(tcIncPrbSctExt.user.user_name);
+            rapport.u_taux = laborRate;
+            rapport.u_cc_rec = tcIncPrbSctExt.user.cost_center.code;
+            rapport.u_text = tcIncPrbSctExt.user.user_name + '-' + dateTo;
+            var dateJour = new GlideDateTime(tcIncPrbSctExt.week_starts_on);
+
+            rapport.u_estcap = "";
+
+            //Lundi
+            if (dateJour.getMonthUTC() == month && tcIncPrbSctExt.monday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncPrbSctExt.monday;
+                rapport.u_montant = tcIncPrbSctExt.monday * laborRate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mardi
+            if (dateJour.getMonthUTC() == month && tcIncPrbSctExt.tuesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncPrbSctExt.tuesday;
+                rapport.u_montant = tcIncPrbSctExt.tuesday * laborRate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mercredi
+            if (dateJour.getMonthUTC() == month && tcIncPrbSctExt.wednesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncPrbSctExt.wednesday;
+                rapport.u_montant = tcIncPrbSctExt.wednesday * laborRate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Jeudi
+            if (dateJour.getMonthUTC() == month && tcIncPrbSctExt.thursday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncPrbSctExt.thursday;
+                rapport.u_montant = tcIncPrbSctExt.thursday * laborRate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Vendredi
+            if (dateJour.getMonthUTC() == month && tcIncPrbSctExt.friday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncPrbSctExt.friday;
+                rapport.u_montant = tcIncPrbSctExt.friday * laborRate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Samedi
+            if (dateJour.getMonthUTC() == month && tcIncPrbSctExt.saturday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncPrbSctExt.saturday;
+                rapport.u_montant = tcIncPrbSctExt.saturday * laborRate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Dimanche
+            if (dateJour.getMonthUTC() == month && tcIncPrbSctExt.sunday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcIncPrbSctExt.sunday;
+                rapport.u_montant = tcIncPrbSctExt.sunday * laborRate;
+                rapport.insert();
+            }
+        }
+
+        //Lecture de toutes les autres time_cards
+        var tcOtherExt = new GlideAggregate('time_card');
+        tcOtherExt.addQuery('user.u_internal_employee', false);
+        tcOtherExt.addQuery('category', '>', 'aaaaaa').addOrCondition('category', 'IN', '9700');
+        tcOtherExt.addQuery('category', '!=', 'task_work');
+        tcOtherExt.addQuery('category', '!=', 'project_work');
+        tcOtherExt.addQuery('week_starts_on', '>=', dateFrom);
+        tcOtherExt.addQuery('week_starts_on', '<=', dateTo);
+        tcOtherExt.addQuery('user.name', 'DOES NOT CONTAIN', '(admin)');
+        tcOtherExt.addQuery('total', '!=', 0);
+        tcOtherExt.query();
+        _logs.push("Lecture de toutes les autres time_cards" + '\n' + "RBH StepExternal- les autres time_cards COUNT = " + tcOtherExt.getRowCount());
+        while (tcOtherExt.next()) {
+            rapport.u_periode = dateTo; //Période
+            rapport.u_timestamp = timestamp;
+            rapport.u_utilisateur = tcOtherExt.user.sys_id;
+            rapport.u_otp = '';
+            rapport.u_noelement = '';
+            rapport.u_centrecout = tcOtherExt.user.cost_center;
+            rapport.u_timecard = tcOtherExt.sys_id;
+            rapport.u_numero_commande = tcOtherExt.user.u_numero_commande;
+            rapport.u_numero_poste = tcOtherExt.user.u_numero_poste;
+            rapport.u_interne = false;
+            rapport.u_state = tcOtherExt.state;
+            rapport.u_typetache = tcOtherExt.category.getChoiceValue();
+            //rapport.u_rate_type = tc.getDisplayValue('rate_type');
+            var laborRate = this._getLaborRateForUser(tcOtherExt.user.user_name);
+            rapport.u_taux = laborRate;
+            rapport.u_cc_rec = tcOtherExt.user.cost_center.code;
+            rapport.u_cc_rec = tcOtherExt.user.cost_center.code;
+            rapport.u_text = tcOtherExt.user.user_name + '-' + dateTo;
+            var dateJour = new GlideDateTime(tcOtherExt.week_starts_on);
+            rapport.u_estcap = "";
+
+            //Lundi
+            if (dateJour.getMonthUTC() == month && tcOtherExt.monday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcOtherExt.monday;
+                rapport.u_montant = tcOtherExt.monday * laborRate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mardi
+            if (dateJour.getMonthUTC() == month && tcOtherExt.tuesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcOtherExt.tuesday;
+                rapport.u_montant = tcOtherExt.tuesday * laborRate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mercredi
+            if (dateJour.getMonthUTC() == month && tcOtherExt.wednesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcOtherExt.wednesday;
+                rapport.u_montant = tcOtherExt.wednesday * laborRate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Jeudi
+            if (dateJour.getMonthUTC() == month && tcOtherExt.thursday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcOtherExt.thursday;
+                rapport.u_montant = tcOtherExt.thursday * laborRate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Vendredi
+            if (dateJour.getMonthUTC() == month && tcOtherExt.friday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcOtherExt.friday;
+                rapport.u_montant = tcOtherExt.friday * laborRate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Samedi
+            if (dateJour.getMonthUTC() == month && tcOtherExt.saturday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcOtherExt.saturday;
+                rapport.u_montant = tcOtherExt.saturday * laborRate;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Dimanche
+            if (dateJour.getMonthUTC() == month && tcOtherExt.sunday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tcOtherExt.sunday;
+                rapport.u_montant = tcOtherExt.sunday * laborRate;
+                rapport.insert();
+            }
+        }
+
+
+        //Summarize
+        var gaExt = new GlideAggregate('u_rapport_heures_sap_extract');
+        gaExt.addAggregate('SUM', 'u_nbrheures');
+        gaExt.addAggregate('SUM', 'u_montant');
+        gaExt.groupBy('u_utilisateur');
+        gaExt.groupBy('u_otp');
+        gaExt.groupBy('u_noelement');
+        gaExt.groupBy('u_centrecout');
+        gaExt.groupBy('u_numero_commande');
+        gaExt.groupBy('u_numero_poste');
+        gaExt.groupBy('u_estcap');
+        gaExt.groupBy('u_typetache');
+        gaExt.groupBy('u_taux');
+        gaExt.groupBy('u_cc_rec');
+        gaExt.groupBy('u_text');
+        gaExt.addQuery('u_summary', false);
+        gaExt.addQuery('u_interne', false);
+        gaExt.query();
+
+        while (gaExt.next()) {
+            rapport.u_timestamp = timestamp;
+            rapport.u_semaine = dateTo;
+            rapport.u_utilisateur = gaExt.u_utilisateur;
+            rapport.u_otp = gaExt.u_otp;
+            rapport.u_nbrheures = gaExt.getAggregate('SUM', 'u_nbrheures');
+            rapport.u_noelement = gaExt.u_noelement;
+            rapport.u_centrecout = gaExt.u_centrecout;
+            rapport.u_summary = true;
+            rapport.u_interne = false;
+            rapport.u_numero_commande = gaExt.u_numero_commande;
+            rapport.u_numero_poste = gaExt.u_numero_poste;
+            rapport.u_estcap = gaExt.u_estcap;
+            rapport.u_typetache = gaExt.u_typetache;
+            rapport.u_taux = gaExt.u_taux;
+            rapport.u_montant = gaExt.getAggregate('SUM', 'u_montant');
+            rapport.u_cc_rec = gaExt.u_cc_rec;
+            rapport.u_text = gaExt.u_text;
+            rapport.insert();
+        }
+        _logs.push('-End--------------generateExternalReport------------------\n');
+
+        gs.log(_logs.join('\n'), 'Energir_RBH');
+    },
+
+    /*****************************************************************************************************************
+	Fonction: generateTimeOffReport
+	Paramètre: month_year = Date format AAAA-MM-JJ
+	Critères:
+	- Feuilles de temps (peu importe le statut)
+	- Employés externes
+	- Tous les jours du mois/année sélectionné (un mois à la fois)
+ 	*****************************************************************************************************************/
+
+    generateTimeOffReport: function(week_day) {
+        //gs.print('SG3 OFF: week_day: ' + week_day);
+        //Ecriture dans la table u_rapport_heures_off
+        var rapport = new GlideRecord('u_rapport_heures_off_extract');
+        rapport.deleteMultiple();
+        rapport.initialize();
+
+
+        //Get first monday of this week
+        var premierLundi = this.firstDayOfWeek(week_day);
+        //gs.print('SG4 OFF:  premier lundi: ' + premierLundi);
+        var dateDebut = new GlideDateTime(premierLundi);
+        var timestamp = this.getTimeStamp();
+
+
+        //Lecture de toutes les time_cards
+        var timeOffQuery = "user.u_internal_employee=true^week_starts_on=" + premierLundi + "^category<aaaaaa^NQuser.u_internal_employee=true^week_starts_on=" + premierLundi + "^category>=aaaaaa^rate_type!=be4717fe0b623200bcdced3ab4673a1f";
+
+        var tc = new GlideRecord('time_card');
+        tc.addEncodedQuery(timeOffQuery);
+        tc.query();
+
+        while (tc.next()) {
+            rapport.u_timestamp = timestamp;
+            rapport.u_employee = tc.user;
+            rapport.u_category = tc.category.getChoiceValue();
+            //if(tc.category == 'project_work' || tc.category == 'task_work') {
+            if (tc.category >= 'aaaaaa') {
+                rapport.u_typetache = tc.rate_type.u_code;
+            } else {
+                rapport.u_typetache = tc.getValue('category');
+            }
+            rapport.u_centrecout = tc.user.cost_center.code;
+            rapport.u_state = tc.ft_u_state;
+
+            var dateJour = new GlideDateTime(premierLundi);
+
+            //Lundi
+            if (tc.monday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.monday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mardi
+            if (tc.tuesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.tuesday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Mercredi
+            if (tc.wednesday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.wednesday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Jeudi
+            if (tc.thursday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.thursday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Vendredi
+            if (tc.friday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.friday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Samedi
+            if (tc.saturday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.saturday;
+                rapport.insert();
+            }
+            dateJour.addDays(1);
+
+            //Dimanche
+            if (tc.sunday != 0) {
+                rapport.u_semaine = this.convertDateToString(dateJour);
+                rapport.u_nbrheures = tc.sunday;
+                rapport.insert();
+            }
+        }
+    },
+
+
+    firstDayOfWeek: function(week_day) {
+        var gdt = new GlideDateTime(week_day);
+        //var day = gdt.getDayOfWeek();
+        var day = gdt.getDayOfWeekUTC();
+        //gdt.addDays( 1 - day );
+        gdt.addDaysUTC(1 - day);
+        return gdt.getDate();
+    },
+
+
+    getTimeStamp: function() {
+        var gdt = gs.nowDateTime();
+        var sReturn = gdt.toString();
+        sReturn = sReturn.replace(" ", "_");
+        sReturn = sReturn.replace("-", "");
+        sReturn = sReturn.replace("-", "");
+        sReturn = sReturn.replace(":", "");
+        sReturn = sReturn.replace(":", "");
+        sReturn = '"' + sReturn + '"';
+        return sReturn;
+    },
+
+
+    convertDateToString: function(uneDate) {
+        var sReturn = uneDate.toString();
+        sReturn = sReturn.replace("-", "");
+        sReturn = sReturn.replace("-", "");
+        sReturn = sReturn.replace(" 00:00:00", "");
+        return sReturn;
+    },
+
+    _getLaborRateForUser: function(rateCode) {
+        var grLr = new GlideRecord('fm_labor_rate_card');
+        var returnedValue = grLr.get('rate_code', rateCode);
+        if (returnedValue)
+            return grLr.hourly_rate;
+        else
+            return '0';
+    },
+    type: 'TimeCardReport_Extract'
+};]]></script>
+        <sys_class_name>sys_script_include</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2025-09-19 19:41:19</sys_created_on>
+        <sys_id>9f972c96c3003210b0541c65e4013156</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>TimeCardReport_Extract</sys_name>
+        <sys_package display_value="SPM_Utils_RBH" source="x_222370_spm_uti_0">efe66816c3003210b0541c65e401318e</sys_package>
+        <sys_policy>read</sys_policy>
+        <sys_scope display_value="SPM_Utils_RBH">efe66816c3003210b0541c65e401318e</sys_scope>
+        <sys_update_name>sys_script_include_9f972c96c3003210b0541c65e4013156</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2025-09-19 19:41:19</sys_updated_on>
+    </sys_script_include>
+</record_update>
