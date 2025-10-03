@@ -1,0 +1,706 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_script_include">
+    <sys_script_include action="INSERT_OR_UPDATE">
+        <access>package_private</access>
+        <active>true</active>
+        <api_name>x_1002181_rbh_sp_0.RbhResourcePlanTimeOffUtils</api_name>
+        <caller_access/>
+        <client_callable>false</client_callable>
+        <description/>
+        <mobile_callable>false</mobile_callable>
+        <name>RbhResourcePlanTimeOffUtils</name>
+        <sandbox_callable>false</sandbox_callable>
+        <script><![CDATA[var RbhResourcePlanTimeOffUtils = Class.create();
+RbhResourcePlanTimeOffUtils.prototype = {
+    initialize: function() {
+		this._dailyAllocationTimeOffs = [];
+		this._userSkipped = [];
+		this._usersToCheck = [];
+		this._logInfo = [this.type.toString()];
+		this._defautRateModel = this._getRateModel();
+		this.TIMEOFF_PARAMS = [
+		{name: 'request_type', value: 'hours'},
+		{name: 'resource_type', value: 'user'},
+		{name: 'plan_type', value: 'operational_work'},
+		{name: 'operational_work_type', value: 'time_off'},
+		{name: 'distribution', value: 'plan_duration'}, //monthly, 
+		{name: 'distribution_type', value: 'front_load'}, //even 
+		/*/
+		Selecting "Front load" first consumes all available hours on Monday, then move on to Tuesday, and so on, until all 30 hours are allocated. If the resource is not available for 30 hours in Week 10, Front load over-allocates by filling up the remaining hours from start date up to 24 hours per day.
+		//*/
+		{name: 'rate_model', value: this._defautRateModel}];
+    },
+	addTimeOffs : function (dates) {
+		for (var i in dates) this._dailyAllocationTimeOffs.push(new GlideDate(new Date(dates[i])));
+		this._log(`addTimeOff (${dates.length}) --> ${this._dailyAllocationTimeOffs.length}`);
+	},
+	addTimeOffRange : function (start, count) {
+		this._log(`addTimeOffRange : ${count} from ${start}`);
+		var myDate = new GlideDate(new Date(start));
+		var pointer = 0;
+		var list = [];
+		while (pointer < count) {
+			//skip weekend
+			var weekDay =  myDate.getDayOfWeek() ;
+			if (weekDay != 5 && weekDay != 6)  {
+				list.push(myDate.getDisplayValue());
+				pointer++;
+			}
+			myDate.addDays(1);
+		}
+		var myInfo = [`Pushing ${list.length} to my list : `];
+		if (!this._dailyAllocationTimeOffs) this._dailyAllocationTimeOffs = [];
+		for (var i in list) {
+			myDate = new GlideDate(new Date (list[i]));
+			myInfo.push(' - ' + myDate.getDisplayValue() + ' : ' + myDate.getDayOfWeek() + ' --> ' + myDate.getByFormat('EEEE'));
+			this._dailyAllocationTimeOffs.push(myDate);
+		}
+		this._log(`addTimeOffRange ${count} from ${start}) --> ${this._dailyAllocationTimeOffs.length}`);
+		//this._logJoin(myInfo);
+	},
+	addTimeOffRangeWithSchedule : function (scheduleId, start, count) {
+		//this._log(`addTimeOffRangeWithSchedule :   ${count} from  ${start}`);
+		var pointer = 0;
+		var list = [];
+		
+		var myDate = this._getNextBusinessDayAsGlideDateTime(scheduleId, start);
+		if (!myDate) {
+			//this._log(`addTimeOffRangeWithSchedule (${count} from ${start}) --> ERROR, invalid date format or schedule ID`);
+			return;
+		}
+		while (pointer < count) {	
+			list.push(new GlideDate (myDate.getDate()));
+			myDate.addDays(1);
+			myDate = this._getNextBusinessDayAsGlideDateTime(scheduleId, myDate.getDate());
+			pointer ++;
+		}
+		var myInfo = [`Pushing  ${list.length} to my list : `];
+		if (!this._dailyAllocationTimeOffs) this._dailyAllocationTimeOffs = [];
+		for (var i in list) {
+			var myDate = new GlideDate(new Date (list[i]));
+			myInfo.push(' - ' + myDate.getDisplayValue() + ' : ' + myDate.getDayOfWeek() + ' --> ' + myDate.getByFormat('EEEE'));
+			this._dailyAllocationTimeOffs.push(myDate);
+		}
+		//this._log(`addTimeOffRangeWithSchedule (${count} from ${start}) --> + ${this._dailyAllocationTimeOffs.length}`);
+		//this._logJoin(myInfo);
+	},
+	_getNextBusinessDayAsGlideDateTime : function (scheduleId, anyDate_yyyyMMdd) {
+		if (!scheduleId) return;
+		var workingDateTime = new GlideDateTime();
+		workingDateTime.setDisplayValue(anyDate_yyyyMMdd + ' 10:00:00') ;//this is the working datetime for most schedule
+		while (!EnrgDateTimeHelper.isWorkingDay (scheduleId, workingDateTime)) {
+			workingDateTime.addDays(1);
+		}
+		return workingDateTime;
+	},
+
+	createTimeOffConsultantsIT : function (fiscalYear) {
+		this._log('createTimeOffConsultantsIT');
+		this._userSkipped = [];
+		this._usersToCheck = [];
+		var query = 'group.roles=pps_resource^user.active=true^user.u_internal_employee=false^user.web_service_access_only=false^user.internal_integration_user=false^user.cost_center.codeIN16005, 16006, 16010, 16011, 16013, 16017, 16018, 16019, 16022^';
+		//^user.user_name=c_00083'; // :  Steve Audette - Consultant - Semaine 40 heures
+		//^user.user_nameINc_00035,c_00083,c_00147,c_00251,c_00892^';
+		var plans = this._createTimeOffsFromQuery(fiscalYear, query, 20);
+	
+		this._getRequestedAllocations(plans);
+		this._createAllDailyTimeOffs(plans);
+		this._allocateRequestedTimeOffs(plans);
+
+		this._logLine();
+		this._log(`Total resource plans requested and allocated : ${plans.length}`);
+		if (this._userSkipped.length > 0) {
+			this._log(this._userSkipped.length +  'users have no schedule, skipped : ');
+			this._logJoin(this._userSkipped);
+		}
+
+		if (this._usersToCheck.length > 0) {
+			this._log(this._usersToCheck.length + ' users have various allocated timeoff : ');
+			this._logJoin(this._usersToCheck);
+		}
+		this.printAllLogs(true);
+	},
+
+	_allocateRequestedTimeOffs : function(plans) {
+		var length = this._dailyAllocationTimeOffs.length;
+		this._log('_allocateRequestedTimeOffs : ' + length);
+		if (length <=0) {
+			this._log('NO TIME OFF');
+			return;
+		}
+
+		for (var i in plans) {
+			var grPlan = new GlideRecord(this._TABLE.RESOURCE_PLAN);
+			grPlan.get(plans[i].id);
+			plans[i].number = grPlan.getValue('number');
+			var oldState = grPlan.getDisplayValue('state');
+			grPlan.setValue('state',  ResourcePlanState.ALLOCATED);
+			grPlan.update();
+			var newState = grPlan.getDisplayValue('state');
+			this._log(`${plans[i].number}.${oldState}  -->  ${newState} for ${plans[i].user}`);
+			
+			var idAllocated = this._getResourceAllocation(plans[i]);
+
+			//update start date of automatically allocated dailies 
+			var count = this._updateResourceAllocationDailies(idAllocated);
+			
+			if (count != length) {
+				var warning = '  - ' + plans[i].user + ' : ' + count + ' instead of ' + length;
+				this._usersToCheck.push(warning);
+				this._log('  ---------> ' + warning);
+			}
+		}		
+	},
+
+	_getResourceAllocation : function (plan) {
+		// wait until one allocation is generated by the system
+		var OK = this._waitForCreation('resource_plan_logs',  'action=allocated^resource_plan=' + plan.id);
+		if (!OK) {
+			this._log('_getAllocatedResource ('+ plan.id + ') WARNING : Plan has NO allocated resource');
+			return 'INVALID';
+		}
+
+		var grAllocated = new GlideRecord(this._TABLE.RESOURCE_ALLOCATION);
+		grAllocated.get('resource_plan', plan.id);
+		if (grAllocated.isValidRecord()) return grAllocated.getUniqueValue();
+		return 'INVALID';
+	},
+
+	_updateResourceAllocationDailies : function (allocationId, hoursPerDay) {
+		var length = this._dailyAllocationTimeOffs.length;
+
+		var queryAllocatedDailies = 'allocation=' + allocationId;
+		var count = 0;
+		var grDaily = new GlideRecord(this._TABLE.RESOURCE_ALLOCATION_DAILY);
+		grDaily.addEncodedQuery(queryAllocatedDailies);
+		grDaily.orderBy('date');
+		grDaily.query();
+		var rows = grDaily.getRowCount();
+		var myInfo = ['_updateResourceAllocationDailies'];
+		var deletes = [];
+		while (grDaily.next()) {
+			var myName = grDaily.getValue('name');
+			var myDate = this._dailyAllocationTimeOffs[count];
+			var details = ['hours', 'man_days', 'fte'];
+			var myDetails = [];
+			for (var i in details) myDetails.push(grDaily.getElement(details[i]).getLabel() + ': ' + grDaily.getDisplayValue(details[i]));
+			details = ' : ' + myDetails.join('|');
+			if (count < length) {
+				myInfo.push('  - ' + myName + ' : ' + grDaily.getDisplayValue('date') + ' ---> ' + myDate.getDisplayValue() + details );
+				grDaily.setValue('date', myDate);
+				grDaily.setValue('name', myName + ' ' + myDate.getDisplayValue());
+				if (grDaily.getValue('fte') != '1') {
+					grDaily.setValue('man_day', 1);
+					grDaily.setValue('fte', 1);
+					grDaily.setValue('hours', hoursPerDay);
+				}
+			}
+			else {
+				grDaily.setValue('name', myName + ' ????-??-??' );
+				myInfo.push('  - ' + myName + ' : ' + grDaily.getDisplayValue('date') + ' --->  ????-??-??' + details);
+				deletes.push(grDaily.getUniqueValue());
+			}
+			grDaily.setWorkflow(false);
+			grDaily.update();
+			count++;
+		}
+
+		if (deletes.length > 0) {
+			//update parent
+			myInfo.push('UPDATING PARENT');
+			var grParent = new GlideRecord(this._TABLE.RESOURCE_ALLOCATION);
+			grParent.get(allocationId);
+			grParent.setValue('requested_fte', 1);
+			grParent.setValue('requested_man_days', length);
+			grParent.setWorkflow(false);
+			grParent.update();
+
+			myInfo.push('DELETING ' + deletes.length + ' extra allocation dailies');
+			var queryDelete = 'sys_idIN'+deletes.join(',');
+			grDaily =  new GlideRecord(this._TABLE.RESOURCE_ALLOCATION_DAILY);
+			grDaily.setWorkflow(false);
+			grDaily.addEncodedQuery(queryDelete);
+			grDaily.deleteMultiple();
+			this._waitForDeletionDone(this._TABLE.RESOURCE_ALLOCATION_DAILY, queryDelete);
+		}
+		this._logJoin(myInfo);
+		return rows;
+	},
+	_createAllDailyTimeOffs : function (plans) {
+		for (var i in plans) this._createAllDailyTimeOffsForPlan(plans[i]);
+	},
+	_createAllDailyTimeOffsForPlan : function (plan) {
+		// empty OOB daily plans created by system
+		this._deleteDailyRequestedAllocationsByParentId(plan.allocationId);
+
+		//create new dailies from specified time-off
+		for (var i in this._dailyAllocationTimeOffs) {
+			var gDate = this._dailyAllocationTimeOffs[i];
+			this._createDailyRequestedAllocations(gDate, plan);
+		}
+	},
+	_deleteMultiDailyRequestedAllocations : function (plans) {
+		//Plan = {id, allocationId, hoursPerDay, params: [], hourlyRate)}
+		for (var i in plans)
+			this._deleteDailyRequestedAllocationsByParentId(plans[i].allocationId);
+	},
+	
+	_deleteDailyRequestedAllocationsByParentId : function(sysID) {
+		var query = 'requested_allocation='+sysID;
+		var gr = new GlideRecord(this._TABLE.REQUESTED_ALLOCATION_DAILY);
+		//gr.setWorkflow(false);
+		gr.addEncodedQuery(query);
+		gr.deleteMultiple();
+		this._waitForDeletionDone(this._TABLE.REQUESTED_ALLOCATION_DAILY, query);
+	},
+
+	_createTimeOffsFromQuery : function (fiscalYear, query, numberOfDays) {
+		this._log('_createTimeOffsFromQuery' + ' : ' + fiscalYear);
+		this._userSkipped = [];
+		var year = this._getFiscalYear(fiscalYear);
+		if (!year) {
+			this._log('INVALID fiscal year');
+			return;
+		}
+		var startDate = this._scheduledDateTime2GlideDate ( year, 'start_date_time');
+		var endDate = this._scheduledDateTime2GlideDate( year, 'end_date_time');
+		var users = [];
+		var resPlans = [];
+		var gr = new GlideRecord('sys_user_grmember');
+		
+		gr.addEncodedQuery(query);
+		gr.orderBy('user');
+		gr.query();
+		this._logLine();
+		while (gr.next() ) {
+			var userID = gr.getValue('user');
+			var userName = gr.getDisplayValue('user');
+			if (users.indexOf(userID) >= 0){
+				this._log('MULTIPLE GROUP, SKIP : ' + userName);
+				continue;
+			}
+			if (!gr.user.schedule) {
+				this._log('NO SCHEDULE, SKIP : ' + userName);
+				this._userSkipped.push('  - ' + userName);
+				continue;
+			}
+			var scheduleName =  gr.user.schedule.getDisplayValue();
+			this._log('  - ' + userName + ' : ' + scheduleName + ', ' + gr.getDisplayValue('group'));
+			var hoursPerDay =  this._getPlanHoursPerDay(scheduleName);
+			var planned_hours = numberOfDays * hoursPerDay;
+			users.push(userID);
+			var params = [{name:'start_date', value: startDate}, {name: 'end_date', value: endDate}];
+			params.push({name: 'short_description', value: userName  + ' -  Vacances ' + fiscalYear});
+			params.push({name: 'group_resource', value:gr.getValue('group')});
+			params.push({name: 'user_resource', value: userID});
+			params.push({name: 'planned_schedule', value: gr.user.schedule.toString()});
+			params.push({name: 'planned_hours', value: planned_hours});
+			
+			var currentPlan = {user: userName, number:'', id: '', allocationId: '', hoursPerDay: hoursPerDay, params: [], hourlyRate: 0};
+			currentPlan.id = this._createNewRessourcePlan(params);
+			currentPlan.hourlyRate = this._getUserHourlyRate(gr.user.user_name);	
+			currentPlan.params = [
+				{name: 'resource_plan', value: currentPlan.id},
+				{name: 'start_date', value: startDate},
+				{name: 'end_date', value: endDate},
+				{name: 'requested_hours', value: planned_hours}
+			];
+			resPlans.push( currentPlan );
+		}
+		return resPlans;
+	},
+
+	createTimeOffsForUser : function (userId, start, days) {
+		try {
+			var year = this._getFiscalYearFromDate(start);
+			if (!year) {
+				throw (`INVALID fiscal year ${start}`);
+			}
+			var endDate = this._scheduledDateTime2GlideDate( year, 'end_date_time');
+			var grUser = new GlideRecord('sys_user');
+			grUser.get(userId);
+			var userName = grUser.getDisplayValue('name');
+			this._log(`createTimeOffsForUser (${userName}, start: ${start}, Vacation : ${days} days)`);
+			var group =  this._getUserResourceGroup (userId);	
+			if (!group) {
+				throw (`${userName} has no group `);
+			}
+
+			var scheduleName =  grUser.schedule.getDisplayValue();
+			var scheduleId = grUser.getValue('schedule');
+			
+			var timeOffs = this.getUserTimeOffs(userId, start, days);
+			for (var t in timeOffs) {
+				this.addTimeOffRangeWithSchedule(scheduleId, timeOffs[t].start, timeOffs[t].count);
+			}
+
+			var hoursPerDay =  this._getPlanHoursPerDay(scheduleName);
+			var planned_hours = days * hoursPerDay;
+
+			var params = [{name:'start_date', value: start}, {name: 'end_date', value: endDate}];
+			params.push({name: 'short_description', value: userName  + ' -  Vacances ' + year.name});
+			params.push({name: 'group_resource', value:group});
+			params.push({name: 'user_resource', value: userId});
+			params.push({name: 'planned_schedule', value: grUser.schedule.toString()});
+			params.push({name: 'planned_hours', value: planned_hours});
+			
+			var currentPlan = {user: userName, number:'', id: '', allocationId: '', hoursPerDay: hoursPerDay, params: [], hourlyRate: 0};
+			currentPlan.id = this._createNewRessourcePlan(params);
+			currentPlan.hourlyRate = this._getUserHourlyRate(grUser.user_name);	
+			currentPlan.params = [
+				{name: 'resource_plan', value: currentPlan.id},
+				{name: 'start_date', value: start},
+				{name: 'end_date', value: endDate},
+				{name: 'requested_hours', value: planned_hours}
+			];
+
+			this._getRequestedAllocationsForPlan(currentPlan.id);
+			this._createAllDailyTimeOffsForPlan(currentPlan.id);
+			this._allocateRequestedTimeOffs([currentPlan]);
+
+		}
+		catch (ex) {
+			this._log(`createTimeOffsForUser: ERROR ${ex}`);
+		}
+		this.printAllLogs(true);
+	},	
+
+	_getUserResourceGroup : function (userId) {
+		var query = `group.roles=pps_resource^user=${userId}`;
+		var gr = new GlideRecord('sys_user_grmember');
+		gr.addEncodedQuery(query);
+		gr.setLimit(1);
+		gr.query();
+		if (gr.next()) return gr.getValue('group');
+	},
+	
+	INTERNAL_PROFILE : [8, 10, 12, 15, 16, 20, 22, 24, 25, 26, 30, 34, 35, 40, 45],
+	_getExternalDayOffs : function (month) {
+		switch (month) {
+			case 1 :
+			case 2 :
+			case 3 :
+			case 4 :
+			case 5 :
+			case 6 :
+				return 1;
+			case 7 :
+			case 8 : 
+				return 5;
+			case 9 :
+			case 10 : 
+			case 11 : 
+				return 0;			
+			case 12 : 
+				return 4;
+		};
+		return -1;
+	},
+	_getInternalDayOffs : function (profile, month) {
+		try{
+			var inputs={};
+			inputs['u_month'] = month; // Integer, Mandatory 
+			inputs['u_days_off'] = profile; // Integer, Mandatory 
+
+			var dt = new sn_dt.DecisionTableAPI();
+			var response = dt.getDecision('eef86c39477b6e9097744049116d43fe', inputs); //Decision Table "Energir Internal Vacations"
+		
+			var result_elements = response.result_elements;
+			nbDaysOff = result_elements.u_day_off.getValue();  // Integer
+			return nbDaysOff;
+		}
+		catch(ex){
+			this._log(`_getInternalDayOffs (Profile : ${profile}, Month : ${month}): ${ex}`) ;
+		}
+	},
+	// construct a list of date ranges : 2025-12-01:2|2026-02-01:1|2026-03-01:1|2026-04-01:1|2026-05-01:1|2026-06-01:1|2026-07-01:1|2026-08-01:1|2026-09-01:1
+	getUserTimeOffs : function (userID, start, profile) {
+		var results  = [];
+		var grUser = new GlideRecord('sys_user');
+		grUser.get(userID);
+
+		var userName = grUser.getValue('name');
+		this._log(`getUserTimeOffs (${userName}, Start: ${start}, Profile: ${profile} days/year)`);
+		var isInternal = (grUser.u_internal_employee);
+		if (isInternal && this.INTERNAL_PROFILEINTERNAL_PROFILE.indexOf(profile) < 0) {
+			throw `${userName} a le profil de vacances ${profile} non défini `;
+		}
+		var startingDay = new GlideDateTime();
+		startingDay.setDisplayValue(start);
+		var year = this._getFiscalYearFromDate(start);
+		currentDay = new GlideDateTime(startingDay);
+		currentDay.setDayOfMonthLocalTime(1);
+		var startDate = this._scheduledDateTime2GlideDate (year, 'fiscal_start_date_time');
+		var endDate = new GlideDateTime();
+		endDate.setDisplayValue(this._scheduledDateTime2GlideDate( year, 'fiscal_end_date_time'));
+		endDate.setDayOfMonthLocalTime(1);
+		//this._log(`End Date : ${endDate}`);
+		results.push({start: currentDay.getDate(), count : 0});//the first month is always 0
+		while (currentDay < endDate) {
+			currentDay.addMonthsLocalTime(1);
+			var month = currentDay.getMonthLocalTime();
+			var dateRange = {start: currentDay.getDate(), count : 0};
+			dateRange.count = isInternal ? this._getInternalDayOffs(profile, month) : this._getExternalDayOffs(month);
+			results.push(dateRange);
+		} 
+
+		for (var i in results) {
+			this._log(`  - ${results[i].start} : ${results[i].count}`);
+		}
+		this._log(` -----------> Total time off : ${results.length} days `);
+		//this.printAllLogs(true);
+		return results;
+		
+	},
+
+	_createNewRessourcePlan : function (param) {
+		try {
+			var myNewPlan = new GlideRecord(this._TABLE.RESOURCE_PLAN);
+			myNewPlan.initialize();
+			this._setFieldValues(myNewPlan, param);
+			this._setFieldValues(myNewPlan, this.TIMEOFF_PARAMS);
+			var id = myNewPlan.insert();
+			return id;
+		}
+		catch (ex) {
+			this._log(`_createNewRessourcePlan() ERROR ${ex}`);
+			throw (ex);
+		}
+	},
+
+	_getRequestedAllocations : function (plans) {
+		for (var i in plans) {
+			plans[i].allocationId = this._getRequestedAllocationsForPlan(plans[i].id);
+		}
+	},
+	_getRequestedAllocationsForPlan : function (id) {
+		var gr = new GlideRecord(this._TABLE.REQUESTED_ALLOCATION);
+		gr.get('resource_plan', id);
+		if (gr && gr.isValidRecord()) return gr.getUniqueValue() ;
+		return 'INVALID';
+	},
+
+	_createAllRequestedAllocations : function (plans) {
+		this._log('_createAllRequestedAllocations : ' + plans.length);
+		for (var i in plans) this._createRequestedAllocation(plans[i]);		
+	},
+	_createRequestedAllocation : function (parent) {
+		this._log('_requestAllocation: ' + parent?parent.id : 'NULL');
+		if (!parent || !parent.id) return;
+		var gr = new GlideRecord(this._TABLE.REQUESTED_ALLOCATION);
+		gr.initialize();
+		this._setFieldValues(gr, parent.params);
+		gr.setWorkflow(false);
+		parent.allocationId = gr.insert();
+	},
+
+	_createDailyRequestedAllocations : function (date, plan) {
+		//Plan = {id, allocationId, hoursPerDay, params: [], hourlyRate)}
+		//this._log('_createDailyRequestedAllocations');
+		var gr = new GlideRecord(this._TABLE.REQUESTED_ALLOCATION_DAILY);
+		var fields = [
+			{name: 'requested_allocation', value: plan.allocationId},
+			{name: 'requested_date', value: date},
+			{name: 'hours', value: plan.hoursPerDay},
+			{name: 'hourly_rate', value: plan.hourlyRate},
+			{name: 'man_days', value: 1},
+			{name: 'fte', value: 1}
+		];
+		gr.initialize();
+		this._setFieldValues(gr, fields);
+		gr.setWorkflow(false);
+		var id = gr.insert();
+		return id;
+	},
+
+	_waitForDeletionDone : function (table, query) {
+		var timeStart = gs.nowDateTime();
+		var myInfo = [];
+		myInfo.push(table + ' MULTIPLE DELETION START '+ ' : ' + timeStart);
+		var done = false;
+		var i = 0, limit = 30;
+		var wait = "";
+		while (!done) {
+			var check = new GlideAggregate(table);
+			check.addEncodedQuery(query);
+
+			check.query();
+			if (check.next() && i < limit) {gs.sleep(1000); i++; wait += " . ";}
+			else done = true;
+		}
+		myInfo.push('DELETION DONE : ' + gs.dateDiff(timeStart, gs.nowDateTime(), true) + ' s');
+		if (wait.length > 1 ) {myInfo.push(wait) ; this._logJoin(myInfo);}
+		return done;
+	},
+
+	_waitForCreation : function (table, query, count) {
+		var timeStart = gs.nowDateTime();
+		var myCount = count || 1;
+		var myInfo = [];
+		myInfo.push(table + '._waitForCreation ('+ myCount +') START '+ ' : ' + timeStart);
+		var done = false;
+		var i = 0, limit = 30;
+		var wait = "";
+		while (!done && i < limit) {
+			var check = new GlideAggregate(table);
+			check.addEncodedQuery(query);
+			check.addAggregate('COUNT');
+			check.addHaving('COUNT', '>=', myCount);
+			check.query();
+			if (!check.next() ) { i++; wait += " . "; gs.sleep(1000);}
+			else done = true;
+		}
+		myInfo.push ('_waitForCreation ' + (done ? '': 'NOT')+' DONE : ' + gs.dateDiff(timeStart, gs.nowDateTime(), true) + ' s');
+		if (wait.length > 1 ) {myInfo.push(wait) ; this._logJoin(myInfo);}
+		return done;
+	},
+	_setFieldValues : function (gr, fields) {
+		try {
+			var _myInfo = [];
+			for (var i in fields) {
+				gr.setValue(fields[i].name, fields[i].value);
+				_myInfo.push(fields[i].name + ':' + fields[i].value);
+			}
+			//this._log(gr.getTableName() + '.setFieldValues: [' + _myInfo.join(',')+']');
+		}
+		catch (ex) {
+			this._log('_setFieldValues ERROR: ' + ex);
+		}
+	}, 
+	_scheduledDateTime2GlideDate : function (gr, fieldName) {
+		var scheduledDateTime = gr.getDisplayValue(fieldName);
+		var gDate = new GlideDate();
+		gDate.setDisplayValue(scheduledDateTime);
+		var result = gDate.getDisplayValue();
+		//this._log('_scheduledDateTime2GlideDate' + ' : ' + scheduledDateTime + ' ---> ' + result);
+		return result;
+	},
+	
+	_getFiscalYear : function (yearName) {
+		var gr = new GlideRecord(this._TABLE.FISCAL_PERIOD);
+		gr.addEncodedQuery('fiscal_type=year^open=true^name=' + yearName);
+		gr.setLimit(1);
+		gr.query();
+		if (gr.next())	return gr;
+	},
+	_getFiscalYearFromDate : function (anyDate) {
+		var gdt = new GlideDateTime(anyDate);
+		var gdtValue = gdt.getDisplayValueInternal();
+		var gr = new GlideRecord(this._TABLE.FISCAL_PERIOD);
+		var query = `fiscal_type=year^open=true^fiscal_start_date_time<=${gdtValue}^fiscal_end_date_time>=${gdtValue}`;
+		gr.addEncodedQuery(query);
+		gr.setLimit(1);
+		gr.query();
+		if (gr.next()) return gr;
+	},
+	
+	_getPlanHoursPerDay : function (scheduleName) {
+		try {
+			var floatNumber = parseFloat(scheduleName.match(/-?(?:\d+(?:\.\d*)?|\.\d+)/)[0]);
+			var result = isNaN(floatNumber) ? 0.0 : (floatNumber/5);
+			this._log('_getPlanHoursPerDay' + ' : ' + scheduleName + ' ---> ' + result);
+			return result;
+		}
+		catch (ex) {
+			this._log('_getPlanHoursPerDay (' + scheduleName + ') ERROR : ' + ex);
+			return 0.0;
+		}
+	},
+	_getHourlyRateForPlan : function (planId) {
+		var gr = new GlideRecord(this._TABLE.RESOURCE_PLAN);
+		gr.get(planId);
+		return ResourceManagementUtils.getHourlyRateForPlan(gr);
+	},
+	_getUserHourlyRate : function (userName) {
+		var myInfo = ['_getUserHourlyRate: ' + userName];
+		var hourlyRate = 0.0;
+		var gr = new GlideRecord('fm_labor_rate_card');
+		gr.addEncodedQuery('rate_code='+userName);
+		gr.orderBy('order');
+		gr.setLimit(1);
+		gr.query();
+		if (gr.next()) {
+			var value = gr.hourly_rate.getReferenceValue();
+			myInfo.push ('hourly_rate = '+ gr.getValue('hourly_rate') +', referenceValue =' + value);
+			hourlyRate = parseFloat(value);
+		}
+		myInfo.push(hourlyRate.toString());
+		//this._logJoin(myInfo);
+		return hourlyRate;
+	},
+	_getRateModel : function () {
+		var gr = new GlideRecord('rate_model');
+		gr.addEncodedQuery('is_default=true^active=true');
+		gr.query();
+		if (gr.next()) {
+			//this._log('_getRateModel : ' + gr.name);
+			return gr.getUniqueValue();
+		}
+		this._log('_getRateModel' + ' : ' + 'NULL');
+		return null;
+	},
+	//-----------------------------------LOG -------------------------------------
+	_log : function (string) {
+		if (!this._logInfo) this._logInfo = [this.type.toString()];
+		this._logInfo.push(string);
+		this._checkLogSize();
+	},
+	_logJoin : function(list, sep) {		
+		var mySeparator = sep ? sep : '\n';
+		if (list && list.length > 0) this._log(list.join(mySeparator));
+		this._checkLogSize();
+	},
+	_logLine : function() {
+		this._logInfo.push(this._TEXT.line);
+		this._checkLogSize();
+	},
+	_checkLogSize : function () {
+		if (this._logInfo.length > this.K_LOG_MAX) {
+			this.printAllLogs(true);
+		}
+	},
+
+	printAllLogs : function (flush) {
+		if (!this._logInfo) return;
+		gs.log(this._logInfo.join('\n'), this.type);
+		if (flush && flush == true) this._logInfo = null;
+	},
+	getLogs : function (flush) {
+		if (!this._logInfo) return '';
+		var info = this._logInfo.join('\n');
+		if (flush) this._logInfo = null;
+		return info;
+	},
+
+	//-----------------------------------CONSTANTS -------------------------------------
+	
+	_TEXT : {
+		line : '--------------------------------------------------------------------'
+	},
+	_TABLE : {
+		RESOURCE_PLAN : 'resource_plan',
+		REQUESTED_ALLOCATION : 'requested_allocation',
+		REQUESTED_ALLOCATION_DAILY : 'requested_allocation_daily',
+		RESOURCE_ALLOCATION : 'resource_allocation',
+		RESOURCE_ALLOCATION_DAILY : 'resource_allocation_daily',
+		FISCAL_PERIOD : 'fiscal_period',
+		LABOR_RATE_CARD: 'fm_labor_rate_card'
+	},
+	_logInfo : ['RbhResourcePlanTimeOffUtils'],
+	K_LOG_MAX : 128,
+
+    type: 'RbhResourcePlanTimeOffUtils'
+};]]></script>
+        <sys_class_name>sys_script_include</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2025-10-03 19:20:45</sys_created_on>
+        <sys_id>f819a07e939c72103be3ff8ddd03d6f9</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>RbhResourcePlanTimeOffUtils</sys_name>
+        <sys_package display_value="RBH SPM_UTILS" source="x_1002181_rbh_sp_0">5609607e939c72103be3ff8ddd03d6a1</sys_package>
+        <sys_policy>read</sys_policy>
+        <sys_scope display_value="RBH SPM_UTILS">5609607e939c72103be3ff8ddd03d6a1</sys_scope>
+        <sys_update_name>sys_script_include_f819a07e939c72103be3ff8ddd03d6f9</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2025-10-03 19:20:45</sys_updated_on>
+    </sys_script_include>
+</record_update>
